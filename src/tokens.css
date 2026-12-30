@@ -1,0 +1,15 @@
+/* All colors and fonts live here. A new palette is a change to this file only (and theme_color in the manifest). */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#ffffff, #1d0b13);
+  --ink: light-dark(#2c0d19, #fbe9e7);
+  --mute: light-dark(#70404e, #d9aeb3);
+  --soft: light-dark(#fbeeec, #331520);
+  --line: light-dark(#ecd6d6, #54303b);
+  --edge: light-dark(#a8747f, #a06a77);
+  --accent: light-dark(#6b1534, #f3b3b5);
+  --on-accent: light-dark(#ffffff, #2c0d19);
+  --alert: light-dark(#a82a14, #ff9d85);
+  --font: Assistant, Arial, sans-serif;
+  --display: "Frank Ruhl Libre", David, serif;
+}

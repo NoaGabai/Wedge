@@ -1,0 +1,96 @@
+// Walks through the built app in a real browser, with fictional people. Needs: npm run build && npm run preview
+import { chromium } from 'playwright'
+import { mkdirSync, statSync } from 'node:fs'
+import assert from 'node:assert/strict'
+const URL_ = process.env.URL_ ?? 'http://localhost:4173/', OUT = process.env.OUT ?? '/tmp/wedge-shots'
+mkdirSync(OUT, { recursive: true })
+const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {})
+const DEFAULT_WAIT = 8000
+const problems = [], outside = []
+const device = async (o = {}) => {
+  const c = await browser.newContext({ locale: 'he-IL', viewport: { width: 768, height: 1024 }, acceptDownloads: true, ...o })
+  c.setDefaultTimeout(DEFAULT_WAIT)
+  c.on('request', r => { if (!r.url().startsWith(URL_) && !/^(blob|data):/.test(r.url())) outside.push(r.url()) })
+  c.on('page', p => { p.on('pageerror', e => problems.push(String(e))); p.on('console', m => { if (m.type() === 'error') problems.push(m.text()) }) })
+  return c
+}
+const SIZES = { phone: [375, 740], tablet: [768, 1024], desktop: [1280, 800], wide: [1920, 1080] }
+const shoot = async (p, name, sizes = Object.keys(SIZES)) => {
+  for (const s of sizes) for (const scheme of ['light', 'dark']) {
+    await p.setViewportSize({ width: SIZES[s][0], height: SIZES[s][1] }); await p.emulateMedia({ colorScheme: scheme })
+    const over = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth); assert(over <= 0, `${name} ${s}: ${over}px sideways`)
+    const small = await p.evaluate(() => [...document.querySelectorAll('button,input,select,textarea,nav a,.b,.rows a')].filter(e => e.offsetParent && !e.closest('label.check')).map(e => [e.innerText || e.id, e.getBoundingClientRect().height]).filter(x => x[1] < 44))
+    assert.deepEqual(small, [], `${name} ${s}: small targets`)
+    await p.screenshot({ path: `${OUT}/${name}-${s}-${scheme}.png`, fullPage: true })
+  }
+  await p.setViewportSize({ width: 768, height: 1024 }); await p.emulateMedia({ colorScheme: 'light' })
+}
+const btn = (p, name) => p.getByRole('button', { name, exact: true })
+const answer = (p, k, o) => p.locator(`#q_${k}`).getByRole('button', { name: o, exact: true }).click()
+const scribble = async p => { const s = p.locator('.sig.pad'); await s.scrollIntoViewIfNeeded(); const b = await s.boundingBox(); await p.mouse.move(b.x + 60, b.y + 60); await p.mouse.down(); for (let i = 0; i < 30; i++) await p.mouse.move(b.x + 60 + i * 8, b.y + 60 + Math.sin(i) * 30); await p.mouse.up() }
+
+const A = await device(), p = await A.newPage()
+await p.goto(URL_); await shoot(p, '01-first', ['phone', 'desktop'])
+await btn(p, 'התחלה חדשה').click(); await p.fill('#therapist', 'מטפלת לדוגמה'); await p.fill('#code', '123456'); await p.fill('#again', '123456'); await btn(p, 'המשך').click()
+await p.getByText('קל מדי').waitFor(); await p.fill('#code', 'peach7'); await p.fill('#again', 'peach7'); await shoot(p, '02-setup', ['phone']); await btn(p, 'המשך').click()
+const recovery = await p.locator('.code').innerText(); await shoot(p, '03-recovery', ['phone'])
+await p.getByRole('checkbox').check(); await p.getByRole('button', { name: 'פתיחת וואדג׳' }).click()
+await p.getByText('עדיין אין תיקים').waitFor(); await shoot(p, '04-empty', ['phone', 'desktop'])
+
+const people = [['נועם לדוגמה', '052-000-0003', '2011-03-02', ''], ['רון בדיקה', '052-000-0002', '', ''], ['דנה לדוגמה', '050-000-0001', '1990-05-01', 'אלרגיה לאספירין']]
+for (const [n, t, b, al] of people) { await p.getByRole('link', { name: 'תיק חדש' }).click(); if (n === 'רון בדיקה') { await btn(p, 'פתיחת התיק').click(); await p.getByText('צריך למלא שם').waitFor() }
+  await p.fill('#name', n); await p.fill('#phone', t); if (b) await p.fill('#birth', b); await p.fill('#alerts', al); if (al) await shoot(p, '05-client-form', ['phone']); await btn(p, 'פתיחת התיק').click(); await p.getByRole('heading', { name: n }).waitFor(); await p.getByRole('link', { name: 'חזרה ללקוחות' }).click() }
+await p.fill('#search', '0500000001'); assert.equal(await p.locator('.rows > li').count(), 1)
+await p.getByRole('link', { name: /דנה/ }).click(); await btn(p, 'אבחון חדש').click()
+
+// first assessment
+assert.equal(await p.inputValue('#q_client'), 'דנה לדוגמה'); assert.equal(await p.inputValue('#q_therapist'), 'מטפלת לדוגמה'); assert(Number(await p.inputValue('#q_age')) >= 36)
+for (const k of ['heal', 'irrit', 'preg', 'birth', 'fert', 'diab', 'heart', 'pace', 'bp', 'thyroid', 'viral', 'metal', 'teeth', 'other']) await answer(p, k, 'לא')
+await answer(p, 'allergy', 'כן'); await p.fill('#q_allergy_x', 'בושם'); await shoot(p, '06-form-health')
+await p.waitForFunction(() => document.querySelector('.foot [role=status]').textContent.includes('שמורה'))
+// closing in the middle: the draft must be there
+await p.reload(); await p.fill('#unlock', 'wrong1'); await btn(p, 'פתיחה').click(); await p.getByText('הקוד שגוי').waitFor(); await shoot(p, '07-unlock', ['phone', 'desktop'])
+await p.fill('#unlock', 'peach7'); await btn(p, 'פתיחה').click(); assert.equal(await p.inputValue('#q_allergy_x'), 'בושם')
+const step = n => p.locator('.steps a').nth(n - 1).click()
+await step(3); await answer(p, 'comed', 'יש'); await answer(p, 'tone', 'לא אחיד'); await answer(p, 'type', 'עור שמן'); await answer(p, 'type', 'עור מעורב'); await answer(p, 'type', 'עור יבש')
+assert.equal(await p.locator('#q_type [aria-pressed=true]').count(), 2); await shoot(p, '08-form-diagnosis', ['phone', 'tablet'])
+await step(4); await p.getByText('למה: בושם').waitFor(); await p.fill('#q_goal', 'הרגעת העור והפחתת קומדונים'); await p.fill('#p_0_a', 'ניקוי עמוק'); await btn(p, 'הוספת שלב').click(); await p.fill('#p_1_a', 'מסכה'); await btn(p, 'העברת שלב 2 למעלה').click()
+assert.equal(await p.inputValue('#p_0_a'), 'מסכה'); await btn(p, 'העברת שלב 2 למעלה').click(); await p.fill('#p_1_b', 'מסכה מרגיעה'); await p.fill('#p_0_b', 'ג׳ל ניקוי'); await shoot(p, '09-form-plan', ['phone', 'tablet'])
+await step(5); assert(await btn(p, 'שמירה ונעילה').isDisabled()); await btn(p, 'היסטוריה').count(); await scribble(p); await btn(p, 'ניקוי החתימה').waitFor()
+// an answer changed after signing clears the signature
+await step(4); await p.fill('#q_home', 'קרם לחות בערב'); await step(5); assert(await btn(p, 'שמירה ונעילה').isDisabled()); await scribble(p); await shoot(p, '10-form-sign', ['phone', 'tablet'])
+await btn(p, 'שמירה ונעילה').click(); await p.getByText('נחתם ונעול').waitFor(); await shoot(p, '11-signed', ['phone', 'desktop'])
+const signed = await p.locator('.doc').innerText()
+const [d] = await Promise.all([p.waitForEvent('download'), btn(p, 'שמירה כ-PDF').click()]); await d.saveAs(OUT + '/assessment.pdf'); assert(statSync(OUT + '/assessment.pdf').size > 50_000)
+
+// second assessment
+await p.getByRole('link', { name: /חזרה לתיק/ }).click(); await btn(p, 'אבחון חדש').click(); assert.equal(await p.inputValue('#q_allergy_x'), 'בושם')
+await step(3); await answer(p, 'comed', 'אין'); await p.getByText('באבחון הקודם: יש', { exact: true }).waitFor(); await step(5); await scribble(p); assert(await btn(p, 'שמירה ונעילה').isDisabled())
+await p.getByRole('checkbox').check(); assert(await btn(p, 'שמירה ונעילה').isDisabled()); await scribble(p); await btn(p, 'שמירה ונעילה').click(); await p.getByText('נחתם ונעול').waitFor()
+await p.getByRole('link', { name: 'השוואה לאבחון קודם' }).click(); await p.getByRole('rowheader', { name: 'קומדונים', exact: true }).waitFor(); await shoot(p, '12-compare', ['phone', 'desktop'])
+await p.getByRole('link', { name: 'חזרה לאבחון' }).click(); await p.getByRole('link', { name: /חזרה לתיק/ }).click(); await shoot(p, '13-client')
+await p.locator('.rows a').nth(1).click(); await p.getByText('נחתם ונעול').waitFor(); assert.equal(await p.locator('.doc').innerText(), signed)
+await btn(p, 'תיקון').click(); await step(1); await p.fill('#q_allergy_x', 'ניקל'); await step(5); await scribble(p); await btn(p, 'שמירה ונעילה').click(); await p.getByText('זו גרסה מתוקנת').waitFor()
+
+// a minor
+await p.goto(URL_ + '#/'); await p.fill('#search', 'נועם'); await p.getByRole('link', { name: /נועם/ }).click(); await btn(p, 'אבחון חדש').click(); await p.getByLabel('התקבל אישור הורה').check(); await p.goto(URL_ + '#/'); await p.fill('#search', ''); await shoot(p, '14-list')
+
+// one window at a time
+const p2 = await A.newPage(); await p2.goto(URL_); await p2.getByText('פתוחה בחלון אחר').waitFor(); await p2.close()
+
+// backup file to a second device, on a phone
+await p.goto(URL_ + '#/settings'); await btn(p, 'שמירת קובץ גיבוי').waitFor(); await shoot(p, '15-settings')
+const [f] = await Promise.all([p.waitForEvent('download'), btn(p, 'שמירת קובץ גיבוי').click()]); await f.saveAs(OUT + '/' + f.suggestedFilename())
+const B = await device({ viewport: { width: 375, height: 740 }, hasTouch: true, isMobile: true }), q = await B.newPage()
+await q.goto(URL_); await btn(q, 'שחזור מקובץ גיבוי').tap(); await q.setInputFiles('#bfile', OUT + '/' + f.suggestedFilename()); await q.fill('#bcode', 'XXXX'); await btn(q, 'המשך').tap(); await q.getByText('אינו מתאים').waitFor()
+await q.fill('#bcode', recovery.toLowerCase().replaceAll('-', '')); await btn(q, 'המשך').tap(); await q.getByText('3 תיקים').waitFor(); await q.fill('#code', 'mobile9'); await q.fill('#again', 'mobile9'); await btn(q, 'שחזור ופתיחה').tap(); await q.getByRole('link', { name: /דנה/ }).tap(); assert.equal(await q.locator('.rows').first().locator('li').count(), 3)
+
+// offline
+await q.waitForFunction(async () => (await navigator.serviceWorker.getRegistration())?.active); await q.reload(); await B.setOffline(true); await q.reload(); await q.fill('#unlock', 'mobile9'); await btn(q, 'פתיחה').tap(); await q.getByRole('heading', { name: 'דנה לדוגמה' }).waitFor()
+// delete a client, then an older copy brings back the others only
+await btn(q, 'מחיקת התיק').tap(); await q.screenshot({ path: OUT + '/16-delete.png' }); await btn(q, 'מחיקה לצמיתות').tap(); await q.getByRole('heading', { name: 'לקוחות' }).waitFor(); assert.equal(await q.locator('.rows > li').count(), 2)
+await q.goto(URL_ + '#/settings'); await q.getByRole('button', { name: /שחזור העותק/ }).first().tap(); await q.getByRole('dialog').getByRole('button', { name: 'שחזור', exact: true }).tap(); await q.getByRole('dialog').waitFor({ state: 'detached' }); await q.goto(URL_ + '#/'); await q.locator('.rows > li').first().waitFor(); assert.equal(await q.locator('.rows > li').count(), 2)
+// 200% zoom
+await p.setViewportSize({ width: 384, height: 512 }); for (const r of ['', 'settings']) { await p.goto(URL_ + '#/' + r); assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)) }
+
+assert.deepEqual(outside, []); assert.deepEqual(problems, []); await browser.close(); console.log('ok')

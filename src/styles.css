@@ -48,7 +48,7 @@ input[dir=ltr] { text-align: right }
 .rows a b { font-size: 1.125rem; font-weight: 500 } .rows a > :nth-child(even) { text-align: end }
 .rows .still { padding: 12px 0; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between }
 .cut { max-width: 24ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 20px; margin: 0 }
+.facts { margin: 0 } .facts > div { display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; padding: 3px 0 } .facts dt { color: var(--mute); min-width: 6rem } .facts dd { margin: 0; overflow-wrap: anywhere }
 .facts { align-items: center } .facts dt { color: var(--mute) } .facts dd { margin: 0; overflow-wrap: anywhere }
 .note { background: var(--soft); padding: 14px 16px; border-radius: 12px; margin: 0 0 20px } .note.warn { background: var(--peach); color: var(--on-peach) } .note > :last-child { margin-bottom: 0 }
 .note ul { margin: 4px 0 0; padding-inline-start: 20px }

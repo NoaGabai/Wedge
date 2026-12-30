@@ -58,9 +58,9 @@ export const ClientPage = ({ c }: { c: Client }) => {
     <div className="top"><h1>{c.name}</h1><button className="b main" onClick={() => go('assessment/' + st.startAssessment(c.id))}>{open ? 'המשך האבחון הפתוח' : 'אבחון חדש'}</button></div>
     {c.archived && <p className="note">התיק בארכיון ולא מופיע ברשימת הלקוחות.</p>}
     {c.alerts && <div className="note warn"><h3>חשוב לדעת</h3><p className="pre">{c.alerts}</p></div>}
-    <dl className="facts"><dt>טלפון</dt><dd>{c.phone ? <a className="back" style={{ whiteSpace: 'nowrap' }} href={'tel:' + c.phone.replace(/[^\d+]/g, '')}><bdi dir="ltr">{c.phone}</bdi></a> : 'לא מולא'}</dd>
-      <dt>תאריך לידה</dt><dd>{c.birth ? <><bdi>{nice(c.birth)}</bdi>{n !== null && ` (גיל ${n})`}</> : 'לא מולא'}</dd>
-      {c.notes && <><dt>הערות</dt><dd className="pre">{c.notes}</dd></>}</dl>
+    <dl className="facts"><div><dt>טלפון</dt><dd>{c.phone ? <a className="back" style={{ whiteSpace: 'nowrap' }} href={'tel:' + c.phone.replace(/[^\d+]/g, '')}><bdi dir="ltr">{c.phone}</bdi></a> : 'לא מולא'}</dd></div>
+      <div><dt>תאריך לידה</dt><dd>{c.birth ? <><bdi>{nice(c.birth)}</bdi>{n !== null && ` (גיל ${n})`}</> : 'לא מולא'}</dd></div>
+      {c.notes && <div><dt>הערות</dt><dd className="pre">{c.notes}</dd></div>}</dl>
     <p style={{ marginTop: 8 }}><a className="back" href={`#/client/${c.id}/edit`}>עריכת פרטים</a></p>
     <section><h2>אבחונים</h2>{list.length ? <ul className="rows">{[...drafts, ...signed].map(a => {
       const by = st.correctedBy(a)

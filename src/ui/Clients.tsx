@@ -3,6 +3,8 @@ import * as st from '../lib/store'
 import { age, day, nice, stamp } from '../lib/dates'
 import type { Client } from '../lib/types'
 import { pdf, deliver, type Sheet } from '../lib/pdf'
+import { STEPS } from '../lib/schema'
+import { stepDone } from '../lib/form'
 import { Confirm, Field, Problem, go, useBusy } from './bits'
 
 const count = (n: number, one: string, many: string) => n === 1 ? one : `${n} ${many}`
@@ -10,14 +12,17 @@ let lastSearch = '' // kept when coming back from a file
 
 export const Clients = ({ archived }: { archived: boolean }) => {
   const [q, setQ] = useState(lastSearch), list = st.search(q, archived), any = st.clients().some(c => c.archived === archived), stored = st.clients().filter(c => c.archived).length
+  const drafts = archived || q.trim() ? [] : st.openDrafts()
   return <main>
     {archived && <a className="back" href="#/">חזרה ללקוחות</a>}
-    <div className="top"><h1>{archived ? 'ארכיון' : 'לקוחות'}</h1>{!archived && <a className="b main" href="#/new">תיק חדש</a>}</div>
+    <div className="top"><h1>{archived ? 'ארכיון' : 'מי אצלך עכשיו?'}</h1>{!archived && <a className={'b' + (any ? '' : ' main')} href="#/new">תיק חדש</a>}</div>
     {any && <Field id="search" label="חיפוש לפי שם או טלפון"><input id="search" type="search" autoComplete="off" value={q} onChange={e => { lastSearch = e.target.value; setQ(lastSearch) }} /></Field>}
+    {drafts.length > 0 && <><h2 style={{ marginBottom: 12 }}>אבחונים פתוחים</h2><ul className="open">{drafts.map(a => { const next = [0, 1, 2, 3].find(i => !stepDone(a, i)) ?? 4
+      return <li key={a.id}><div><b>{st.client(a.clientId)!.name}</b><span>{STEPS[next][0]}, שלב {next + 1} מתוך 5</span></div><a className="b main" href={`#/assessment/${a.id}/${next + 1}`} aria-label={'המשך האבחון של ' + st.client(a.clientId)!.name}>המשך</a></li> })}</ul><h2 style={{ marginBottom: 12 }}>כל הלקוחות</h2></>}
     {list.length ? <ul className="rows">{list.map(c => {
       const a = st.assessments(c.id), draft = a.some(x => x.status === 'draft'), last = a.find(x => x.status === 'signed')
-      return <li key={c.id}><a href={'#/client/' + c.id}><b>{c.name}</b><span>{draft ? 'יש טיוטה פתוחה' : last ? <>אבחון <bdi>{day(last.signedAt!)}</bdi></> : 'אין אבחון'}</span>
-        <span className="mute"><bdi dir="ltr">{c.phone}</bdi></span>{c.alerts && <span className="alert small">חשוב לדעת</span>}</a></li>
+      return <li key={c.id}><a href={'#/client/' + c.id}><b>{c.name}</b><span className="small">{draft ? 'יש טיוטה פתוחה' : last ? <>אבחון <bdi>{day(last.signedAt!)}</bdi></> : 'אין אבחון'}</span>
+        <span className="mute"><bdi dir="ltr">{c.phone}</bdi></span>{c.alerts && <span className="alert small cut">{c.alerts}</span>}</a></li>
     })}</ul> : any ? <p>לא נמצא תיק שמתאים לחיפוש "{q}".{!archived && stored > 0 && <> אפשר לחפש גם <a href="#/archive">בארכיון</a>.</>}</p>
       : <p>{archived ? 'הארכיון ריק.' : 'עדיין אין תיקים. התיק הראשון נפתח עם שם בלבד, ואת השאר אפשר להשלים אחר כך.'}</p>}
     {!archived && stored > 0 && <p style={{ marginTop: 20 }}><a className="back" href="#/archive">{count(stored, 'תיק אחד בארכיון', 'תיקים בארכיון')}</a></p>}
@@ -52,8 +57,8 @@ export const ClientPage = ({ c }: { c: Client }) => {
     <a className="back" href={c.archived ? '#/archive' : '#/'}>{c.archived ? 'חזרה לארכיון' : 'חזרה ללקוחות'}</a>
     <div className="top"><h1>{c.name}</h1><button className="b main" onClick={() => go('assessment/' + st.startAssessment(c.id))}>{open ? 'המשך האבחון הפתוח' : 'אבחון חדש'}</button></div>
     {c.archived && <p className="note">התיק בארכיון ולא מופיע ברשימת הלקוחות.</p>}
-    {c.alerts && <div className="note"><h3 className="alert">חשוב לדעת</h3><p className="pre">{c.alerts}</p></div>}
-    <dl className="facts"><dt>טלפון</dt><dd>{c.phone ? <a href={'tel:' + c.phone.replace(/[^\d+]/g, '')}><bdi dir="ltr">{c.phone}</bdi></a> : 'לא מולא'}</dd>
+    {c.alerts && <div className="note warn"><h3>חשוב לדעת</h3><p className="pre">{c.alerts}</p></div>}
+    <dl className="facts"><dt>טלפון</dt><dd>{c.phone ? <a className="back" style={{ whiteSpace: 'nowrap' }} href={'tel:' + c.phone.replace(/[^\d+]/g, '')}><bdi dir="ltr">{c.phone}</bdi></a> : 'לא מולא'}</dd>
       <dt>תאריך לידה</dt><dd>{c.birth ? <><bdi>{nice(c.birth)}</bdi>{n !== null && ` (גיל ${n})`}</> : 'לא מולא'}</dd>
       {c.notes && <><dt>הערות</dt><dd className="pre">{c.notes}</dd></>}</dl>
     <p style={{ marginTop: 8 }}><a className="back" href={`#/client/${c.id}/edit`}>עריכת פרטים</a></p>
@@ -63,8 +68,9 @@ export const ClientPage = ({ c }: { c: Client }) => {
         <span>{a.status === 'draft' ? <>עודכנה <bdi>{stamp(a.updated)}</bdi></> : by ? 'הוחלף בתיקון' : a.replaces ? 'חתום, גרסה מתוקנת' : 'חתום'}</span><span className="mute">{[a.v.type].flat().filter(Boolean).join(', ')}</span></a></li>
     })}</ul> : <p>עדיין אין אבחונים בתיק.</p>}</section>
     <section><h2>ניהול התיק</h2>{error && <Problem>{error}</Problem>}<div className="row"><button className="b" disabled={busy} onClick={save}>{busy ? 'מכין את הקובץ…' : 'שמירת התיק כ-PDF'}</button>
-      <button className="b" onClick={() => st.archive(c.id, !c.archived)}>{c.archived ? 'החזרה מהארכיון' : 'העברה לארכיון'}</button><button className="b bad" onClick={() => setAsk(true)}>מחיקת התיק</button></div>
-      <details style={{ marginTop: 16 }}><summary>יומן צפיות ושינויים</summary><ul className="rows">{st.logs(c.id).slice(0, 200).map(l => <li key={l.id}><div className="still"><span>{l.act}</span><bdi className="mute num">{stamp(l.at)}</bdi></div></li>)}</ul></details></section>
+      <button className="b" onClick={() => st.archive(c.id, !c.archived)}>{c.archived ? 'החזרה מהארכיון' : 'העברה לארכיון'}</button></div>
+      <details style={{ marginTop: 16 }}><summary>יומן צפיות ושינויים</summary><ul className="rows">{st.logs(c.id).slice(0, 200).map(l => <li key={l.id}><div className="still"><span>{l.act}</span><bdi className="mute num">{stamp(l.at)}</bdi></div></li>)}</ul></details>
+      <p style={{ marginTop: 40 }}><button className="link alert" onClick={() => setAsk(true)}>מחיקת התיק</button></p></section>
     {ask && <Confirm title={`למחוק את התיק של ${c.name}?`} action="מחיקה לצמיתות" bad onClose={() => setAsk(false)} onYes={async () => { await st.deleteClient(c.id); go('', true) }}>
       <p>הפרטים, האבחונים והיומן יימחקו מהמכשיר, וגם מהעותקים האוטומטיים שבו. אי אפשר לבטל את המחיקה.</p><p>קובצי גיבוי ששמרת מחוץ לאפליקציה עדיין מכילים את התיק, וצריך למחוק אותם בנפרד.</p></Confirm>}
   </main>

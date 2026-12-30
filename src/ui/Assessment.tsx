@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import * as st from '../lib/store'
 import { STEPS, FIELDS, PLAN_COLUMNS, isHealth, type Q, type Field as F } from '../lib/schema'
-import { buildDoc, compare, flags, missing, val, visible } from '../lib/form'
+import { buildDoc, compare, flags, missing, stepDone, val, visible } from '../lib/form'
 import { day, nice, stamp } from '../lib/dates'
 import { deliver, pdf } from '../lib/pdf'
 import type { Assessment, Value } from '../lib/types'
-import { Confirm, Doc, Problem, Signature, go, useBusy, useStore } from './bits'
+import { Confirm, Doc, Problem, Signature, Slice, go, useBusy, useStore } from './bits'
 
 const face = (i: number) => {const c='#8c3a4c',dot=(x: number,y: number,r=3)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="#c2371f"/>`;
 return `<svg viewBox="0 0 100 112" aria-hidden="true"><path d="M20 44Q14 8 50 8T80 44" fill="#4a1a27"/><path d="M20 44C20 78 34 104 50 104S80 78 80 44Q80 24 50 24T20 44" fill="#f9d3c4"/><path d="M19 42Q20 20 50 20T81 42Q66 28 50 28T19 42" fill="#fff" stroke="#d9a5a8"/>${[
@@ -55,7 +55,7 @@ const Finish = ({ a, jump }: { a: Assessment; jump: (step: number, id: string) =
     {miss.length > 0 && <div className="note"><p><b>{miss.length === 1 ? 'פריט אחד עדיין ריק' : `${miss.length} פריטים עדיין ריקים`}.</b> אפשר להשלים, או לחתום כך.</p><ul>{miss.map(m => <li key={m.id}><button className="link" onClick={() => jump(m.step, m.id)}>{m.t}</button></li>)}</ul></div>}
     <Reapprove a={a} />
     <Doc lines={buildDoc(a, st.prefillNote(a))} />
-    <h2>חתימת מטופל/ת להסכמה לטיפול</h2><Signature sig={a.sig} onChange={sig => st.editDraft(a.id, { sig })} />
+    <h2 id="sign">חתימת מטופל/ת להסכמה לטיפול</h2><Signature sig={a.sig} onChange={sig => st.editDraft(a.id, { sig })} />
     <p className="small mute">שינוי באחת התשובות אחרי החתימה מוחק אותה, כדי שהחתימה תתאים תמיד למה שהוצג.</p>
     {a.sig.length > 0 && <button type="button" className="link" onClick={() => st.editDraft(a.id, { sig: [] })}>ניקוי החתימה</button>}
     {error && <Problem>{error}</Problem>}
@@ -71,21 +71,23 @@ const Draft = ({ a, step }: { a: Assessment; step: number }) => {
   const jump = (i: number, id: string) => { setTarget(id); go(url(i)) }
   const items = (q: Q, i: number) => {
     if (q.h) return <h2 key={i}>{q.h}</h2>
-    if (q.flags) { const f = flags(a); return (f.length > 0 || c.alerts) && <div className="note" key={i}>{c.alerts && <><h3 className="alert">חשוב לדעת</h3><p className="pre">{c.alerts}</p></>}{f.length > 0 && <><h3>סומן "כן" בשאלון הבריאות</h3><ul>{f.map(x => <li key={x}>{x}</li>)}</ul></>}</div> }
+    if (q.flags) { const f = flags(a); return (f.length > 0 || c.alerts) && <div className="note warn" key={i}>{c.alerts && <><h3>חשוב לדעת</h3><p className="pre">{c.alerts}</p></>}{f.length > 0 && <><h3>סומן "כן" בשאלון הבריאות</h3><ul>{f.map(x => <li key={x}>{x}</li>)}</ul></>}</div> }
     if (q.plan) return <Plan key={i} a={a} />
     if (q.end) return <Finish key={i} a={a} jump={jump} />
     return visible(a, q as F) && <Question key={q.k} a={a} f={q as F} prev={prev} set={set} />
   }
-  return <main><a className="back" href={'#/client/' + c.id}>חזרה לתיק של {c.name}</a>
-    <h1>{a.replaces ? 'תיקון אבחון' : 'גיליון אבחון עור'}</h1>
-    {!step && c.alerts && <div className="note" style={{ marginTop: 16 }}><h3 className="alert">חשוב לדעת</h3><p className="pre">{c.alerts}</p></div>}
-    <nav className="steps" aria-label="שלבי האבחון">{STEPS.map(([t], i) => <a key={t} href={'#/' + url(i)} aria-current={i === step ? 'step' : undefined}>{t}</a>)}</nav>
+  return <main className="draft"><aside><a className="back" href={'#/client/' + c.id}>חזרה לתיק של {c.name}</a>
+    <h1 style={{ fontSize: '1.625rem' }}>{a.replaces ? 'תיקון אבחון' : 'גיליון אבחון עור'}</h1><p className="where">{STEPS[step][0]}, שלב {step + 1} מתוך 5</p>
+    <nav className="steps" aria-label="שלבי האבחון">{STEPS.map(([t], i) => { const done = i !== step && stepDone(a, i)
+      return <a key={t} href={'#/' + url(i)} className={done ? 'done' : undefined} aria-current={i === step ? 'step' : undefined}><Slice state={i === step ? 'now' : done ? 'done' : 'next'} /><span className="t">{t}</span>{done && <small className="t">הושלם</small>}</a> })}</nav></aside><div>
+    {!step && c.alerts && <div className="note warn"><h3>חשוב לדעת</h3><p className="pre">{c.alerts}</p></div>}
     {step < 2 && FIELDS.some(f => isHealth(f)) && <Reapprove a={a} />}
     <div className="form">{STEPS[step][1].map(items)}</div>
-    <div className="foot">{step > 0 ? <a className="b" href={'#/' + url(step - 1)}>הקודם</a> : <button className="b bad" onClick={() => setAsk(true)}>מחיקת הטיוטה</button>}
-      <span className="small mute" role="status">{error ? 'לא נשמר' : saving ? 'שומר…' : 'הטיוטה שמורה'}</span>{step < 4 ? <a className="b main" href={'#/' + url(step + 1)}>הבא</a> : <span />}</div>
+    {step % 4 === 0 && <p style={{ marginTop: 40 }}><button className="link alert" onClick={() => setAsk(true)}>מחיקת הטיוטה</button></p>}
+    <div className="foot">{step > 0 ? <a className="b" href={'#/' + url(step - 1)}>הקודם</a> : <span />}
+      <span className="small mute" role="status">{error ? 'לא נשמר' : saving ? 'שומר…' : 'הטיוטה שמורה'}</span>{step < 4 ? <a className="b main" href={'#/' + url(step + 1)}>הבא</a> : <button className="b" onClick={() => document.getElementById('sign')?.scrollIntoView({ block: 'start' })}>לחתימה</button>}</div>
     {ask && <Confirm title="למחוק את הטיוטה?" action="מחיקת הטיוטה" bad onClose={() => setAsk(false)} onYes={async () => { await st.deleteDraft(a.id); go('client/' + c.id, true) }}><p>כל מה שמולא באבחון הזה יימחק. אבחונים חתומים לא ישתנו.</p></Confirm>}
-  </main>
+  </div></main>
 }
 
 const Signed = ({ a }: { a: Assessment }) => {

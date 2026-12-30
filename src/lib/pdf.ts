@@ -1,8 +1,8 @@
 // Draws the document on A4 pages and packs them into a PDF. Drawn as pictures, so Hebrew looks the same everywhere.
 import type { Line, Point } from './types'
 export interface Sheet { title: string; lines: Line[]; sig?: Point[][]; signedOn?: string }
-const W = 1240, H = 1754, M = 90, INK = '#2c0d19'
-const fonts = () => Promise.all(['400 20px Assistant', '700 20px Assistant', '700 20px "Frank Ruhl Libre"'].map(f => document.fonts.load(f, 'אבגabc123'))).catch(() => {})
+const W = 1240, H = 1754, M = 90, INK = '#1d2a22'
+const fonts = () => Promise.all(['400 20px Rubik', '600 20px Rubik'].map(f => document.fonts.load(f, 'אבגabc123'))).catch(() => {})
 
 export const paint = async (sheets: Sheet[]) => {
   await fonts()
@@ -13,7 +13,7 @@ export const paint = async (sheets: Sheet[]) => {
     x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.direction = 'rtl'; x.textAlign = 'right'; out.push(c); y = M + 20
   }
   const room = (n: number) => { if (y + n > H - M) page() }
-  const F = (bold: boolean, s = 25) => `${bold ? 700 : 400} ${s}px Assistant,Arial,sans-serif`
+  const F = (bold: boolean, s = 25) => `${bold ? 600 : 400} ${s}px Rubik,Arial,sans-serif`
   const wrap = (t: string, w: number, first = w) => {
     const L: string[] = [], wide = (s: string) => x.measureText(s).width
     for (const par of t.split('\n')) {
@@ -35,7 +35,7 @@ export const paint = async (sheets: Sheet[]) => {
     room(40); x.font = F(true); x.fillStyle = INK; x.fillText(ls.at(-1)!, W - M, y); x.font = F(false)
     wrap(v || '____', W - 2 * M, W - 2 * M - lw).forEach((l, i) => { if (i) { y += 35; room(36) } x.font = F(false); x.fillStyle = INK; x.fillText(l, W - M - (i ? 0 : lw), y) }); y += 41
   }
-  const head = (t: string) => { room(130); y += 22; x.fillStyle = '#f3efee'; x.fillRect(M - 16, y - 34, W - 2 * M + 32, 50); x.fillStyle = INK; x.font = '700 31px "Frank Ruhl Libre",David,serif'; x.fillText(t, W - M, y); y += 58 }
+  const head = (t: string) => { room(130); y += 22; x.fillStyle = '#e6ecdd'; x.fillRect(M - 16, y - 34, W - 2 * M + 32, 50); x.fillStyle = INK; x.font = '600 28px Rubik,Arial,sans-serif'; x.fillText(t, W - M, y); y += 58 }
   const table = (rows: string[][]) => {
     const cw = [.32, .3, .38].map(n => (W - 2 * M) * n); y -= 28
     rows.forEach((r, ri) => {
@@ -45,7 +45,7 @@ export const paint = async (sheets: Sheet[]) => {
         if (fit < Math.min(n, 3)) { page(); y -= 20; fit = 40 }
         n = Math.min(n, fit); const rh = n * 32 + 20; let X = W - M
         cs.forEach((c, i) => {
-          x.strokeStyle = '#a79a9a'; x.lineWidth = 1.5; if (!ri) { x.fillStyle = '#f3efee'; x.fillRect(X - cw[i], y, cw[i], rh) }
+          x.strokeStyle = '#9aa89c'; x.lineWidth = 1.5; if (!ri) { x.fillStyle = '#e6ecdd'; x.fillRect(X - cw[i], y, cw[i], rh) }
           x.strokeRect(X - cw[i], y, cw[i], rh); x.fillStyle = INK; x.font = F(!ri, 23)
           c.slice(0, n).forEach((l, j) => x.fillText(l, X - 12, y + 32 + j * 32)); X -= cw[i]
         }); cs = cs.map(c => c.slice(n)); y += rh
@@ -60,11 +60,11 @@ export const paint = async (sheets: Sheet[]) => {
     x.strokeStyle = INK; x.lineWidth = 2; x.beginPath(); x.moveTo(ox, y + 176); x.lineTo(ox + w, y + 176); x.stroke(); y += 230
   }
   for (const s of sheets) {
-    page(); x.fillStyle = INK; x.font = '700 52px "Frank Ruhl Libre",David,serif'; x.fillText(s.title, W - M, y + 16); y += 56
+    page(); x.fillStyle = INK; x.font = '600 46px Rubik,Arial,sans-serif'; x.fillText(s.title, W - M, y + 16); y += 56
     for (const l of s.lines) 'h' in l ? head(l.h) : 'table' in l ? table(l.table) : line(l.t, l.v)
     if (s.sig) signature(s.sig, s.signedOn)
   }
-  out.forEach((c, i) => { const z = c.getContext('2d')!; z.font = F(false, 20); z.fillStyle = '#6a5a5e'; z.textAlign = 'center'; z.fillText(`עמוד ${i + 1} מתוך ${out.length}`, W / 2, H - 38) })
+  out.forEach((c, i) => { const z = c.getContext('2d')!; z.font = F(false, 20); z.fillStyle = '#4b564f'; z.textAlign = 'center'; z.fillText(`עמוד ${i + 1} מתוך ${out.length}`, W / 2, H - 38) })
   return out
 }
 

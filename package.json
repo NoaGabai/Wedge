@@ -13,8 +13,7 @@
     "e2e": "node tests/e2e.mjs"
   },
   "dependencies": {
-    "@fontsource/assistant": "^6.0.0",
-    "@fontsource/frank-ruhl-libre": "^6.0.0",
+    "@fontsource/rubik": "^6.0.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

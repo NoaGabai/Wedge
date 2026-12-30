@@ -31,6 +31,17 @@ export const Confirm = ({ title, action, bad, onYes, onClose, children }: { titl
   </dialog>
 }
 
+/** The Wedge logo: a w with two cucumber slices, and the rest of the word. */
+export const Logo = () => <svg className="logo" viewBox="-100 -112 626 206" role="img" aria-label="Wedge" fill="none" stroke="currentColor" strokeWidth="7.5" strokeLinecap="round" strokeLinejoin="round">
+  {[-46, 46].map(x => <g key={x} transform={`translate(${x} -8)`} stroke="none"><circle r="27" fill="var(--cucumber)" />{[0, 60, 120, 180, 240, 300].map(r => <ellipse key={r} cy="-14" rx="1.76" ry="4.59" transform={`rotate(${r})`} fill="var(--bg)" />)}</g>)}
+  <path d="M-92 -46V-8A46 46 0 0 0 0 -8V-22M0 -8A46 46 0 0 0 92 -8V-46" /><path strokeWidth="6.75" d="M-24 62Q0 82 24 62" />
+  <path transform="translate(164)" d="M-40 0H40A40 40 0 1 0 28.3 28.3" /><path transform="translate(267.5)" d="M40 0A40 40 0 1 1-40 0A40 40 0 1 1 40 0M40-104V40" />
+  <path transform="translate(371)" d="M40 0A40 40 0 1 1-40 0A40 40 0 1 1 40 0M40-40V46A40 40 0 0 1-30 72" /><path transform="translate(474.5)" d="M-40 0H40A40 40 0 1 0 28.3 28.3" /></svg>
+/** A whole slice for a finished step, an empty ring for the rest. */
+export const Slice = ({ state }: { state: 'done' | 'now' | 'next' }) => <svg viewBox="-28 -28 56 56" aria-hidden="true">{state === 'done'
+  ? <><circle r="27" fill="currentColor" />{[0, 60, 120, 180, 240, 300].map(r => <ellipse key={r} cy="-14" rx="2.4" ry="5" transform={`rotate(${r})`} fill="var(--bg)" />)}</>
+  : <circle r="24" fill="var(--bg)" stroke={state === 'now' ? 'currentColor' : 'var(--edge)'} strokeWidth={state === 'now' ? 7 : 3} />}</svg>
+
 const path = (s: Point[]) => 'M' + s.map(p => p.join(' ')).join('L') + (s.length < 2 ? `l.0001 0` : '')
 export const Signature = ({ sig, onChange }: { sig: Point[][]; onChange?: (s: Point[][]) => void }) => {
   const [live, setLive] = useState<Point[] | null>(null), pts = useRef<Point[] | null>(null)

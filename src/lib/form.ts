@@ -30,6 +30,10 @@ export const missing = (a: Filled): Missing[] => {
   return out
 }
 
+/** A step counts as finished when it has answers and nothing expected is empty. */
+export const stepDone = (a: Filled, step: number) => step < 4 && !missing(a).some(m => m.step === step) &&
+  FIELDS.some(f => f.i === step && !['therapist', 'client', 'age', 'date'].includes(f.k) && visible(a, f) && val(a, f))
+
 /** The whole form as printed lines. The signed file keeps this list, so later changes to the questions never alter it. */
 export const buildDoc = (a: Filled, note?: string): Line[] => {
   const out: Line[] = []

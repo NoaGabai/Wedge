@@ -3,7 +3,7 @@ import { useRef, useState } from 'react'
 import * as st from '../lib/store'
 import type { Rec } from '../lib/types'
 import { stamp } from '../lib/dates'
-import { Field, Problem, useBusy } from './bits'
+import { Field, Logo, Problem, useBusy } from './bits'
 
 const codeProblem = (a: string, b: string) => a.length < 6 ? 'הקוד צריך להיות באורך 6 תווים לפחות.' : /^(.)\1+$/.test(a) || '01234567890'.includes(a) || '9876543210'.includes(a) ? 'הקוד קל מדי לניחוש. כדאי לבחור קוד אחר.' : a !== b ? 'שני הקודים אינם זהים.' : ''
 const NewCode = ({ value, again, set, setAgain, error }: { value: string; again: string; set: (s: string) => void; setAgain: (s: string) => void; error: string }) => <>
@@ -25,7 +25,7 @@ export const First = () => {
     <p>באייפון ובאייפד המידע נשמר בנפרד בדפדפן ובאפליקציה שבמסך הבית, והדפדפן עלול למחוק אותו אחרי שבוע ללא שימוש. לכן חשוב להתחיל מהמסך הביתי.</p>
     <ol><li>לוחצים על כפתור השיתוף של Safari.</li><li>בוחרים "הוספה למסך הבית".</li><li>פותחים את וואדג׳ מהאייקון החדש.</li></ol>
     <button className="link" onClick={() => setWay('choose')}>המשך בדפדפן, רק לניסיון</button></main>
-  if (way === 'choose') return <main className="narrow"><h1>וואדג׳</h1>
+  if (way === 'choose') return <main className="narrow"><h1 style={{ marginBottom: 24 }}><Logo /></h1>
     <p>תיקי לקוחות ואבחוני עור, שמורים מוצפנים על המכשיר הזה. שום מידע לא נשלח החוצה.</p>
     <div className="row"><button className="b main" onClick={() => setWay('new')}>התחלה חדשה</button><button className="b" onClick={() => setWay('file')}>שחזור מקובץ גיבוי</button></div></main>
   return way === 'new' ? <Setup back={() => setWay('choose')} /> : <FromFile back={() => setWay('choose')} />
@@ -76,7 +76,7 @@ export const Unlock = () => {
     <form style={{ marginTop: 20 }} onSubmit={e => { e.preventDefault(); if (nc.valid()) void run(async () => { if (!await st.unlockWithRecovery(rec, nc.code)) return 'קוד השחזור שגוי.' }) }}>
       <Field id="rec" label="קוד השחזור"><input id="rec" dir="ltr" autoCapitalize="characters" autoComplete="off" spellCheck={false} value={rec} onChange={e => setRec(e.target.value)} /></Field>
       <p>בחירת קוד אישי חדש:</p>{nc.field}{error && <Problem>{error}</Problem>}<button className="b main" disabled={busy}>{busy ? 'פותח…' : 'פתיחה'}</button></form></main>
-  return <main className="narrow"><h1>וואדג׳</h1><form style={{ marginTop: 20 }} onSubmit={e => { e.preventDefault(); void run(async () => { if (!await st.unlock(code)) { setCode(''); return 'הקוד שגוי.' } }) }}>
+  return <main className="narrow"><h1 style={{ marginBottom: 32 }}><Logo /></h1><form onSubmit={e => { e.preventDefault(); void run(async () => { if (!await st.unlock(code)) { setCode(''); return 'הקוד שגוי.' } }) }}>
     <Field id="unlock" label="קוד אישי" error={error}><input id="unlock" type="password" dir="ltr" autoFocus autoComplete="current-password" value={code} onChange={e => setCode(e.target.value)} aria-invalid={!!error} /></Field>
     <div className="row"><button className="b main" disabled={busy || !code}>{busy ? 'פותח…' : 'פתיחה'}</button><button type="button" className="link" onClick={() => { setForgot(true); setError('') }}>שכחתי את הקוד</button></div></form></main>
 }

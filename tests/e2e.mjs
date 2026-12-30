@@ -4,7 +4,7 @@ import { mkdirSync, statSync } from 'node:fs'
 import assert from 'node:assert/strict'
 const URL_ = process.env.URL_ ?? 'http://localhost:4173/', OUT = process.env.OUT ?? '/tmp/wedge-shots'
 mkdirSync(OUT, { recursive: true })
-const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {})
+const browser = await chromium.launch({ args: ['--lang=he'], ...(process.env.CHROME && { executablePath: process.env.CHROME }) })
 const DEFAULT_WAIT = 8000
 const problems = [], outside = []
 const device = async (o = {}) => {
@@ -19,7 +19,7 @@ const shoot = async (p, name, sizes = Object.keys(SIZES)) => {
   for (const s of sizes) for (const scheme of ['light', 'dark']) {
     await p.setViewportSize({ width: SIZES[s][0], height: SIZES[s][1] }); await p.emulateMedia({ colorScheme: scheme })
     const over = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth); assert(over <= 0, `${name} ${s}: ${over}px sideways`)
-    const small = await p.evaluate(() => [...document.querySelectorAll('button,input,select,textarea,nav a,.b,.rows a')].filter(e => e.offsetParent && !e.closest('label.check')).map(e => [e.innerText || e.id, e.getBoundingClientRect().height]).filter(x => x[1] < 44))
+    const small = await p.evaluate(() => [...document.querySelectorAll('button,input,select,textarea,nav a,.b,.rows a')].filter(e => (e.offsetParent || getComputedStyle(e).position === 'fixed') && !e.closest('label.check')).map(e => [e.innerText || e.id, e.getBoundingClientRect().height]).filter(x => x[1] < 44))
     assert.deepEqual(small, [], `${name} ${s}: small targets`)
     await p.screenshot({ path: `${OUT}/${name}-${s}-${scheme}.png`, fullPage: true })
   }
@@ -58,7 +58,7 @@ await step(4); await p.getByText('למה: בושם').waitFor(); await p.fill('#q
 assert.equal(await p.inputValue('#p_0_a'), 'מסכה'); await btn(p, 'העברת שלב 2 למעלה').click(); await p.fill('#p_1_b', 'מסכה מרגיעה'); await p.fill('#p_0_b', 'ג׳ל ניקוי'); await shoot(p, '09-form-plan', ['phone', 'tablet'])
 await step(5); assert(await btn(p, 'שמירה ונעילה').isDisabled()); await btn(p, 'היסטוריה').count(); await scribble(p); await btn(p, 'ניקוי החתימה').waitFor()
 // an answer changed after signing clears the signature
-await step(4); await p.fill('#q_home', 'קרם לחות בערב'); await step(5); assert(await btn(p, 'שמירה ונעילה').isDisabled()); await scribble(p); await shoot(p, '10-form-sign', ['phone', 'tablet'])
+await step(4); await p.fill('#q_home', 'קרם לחות בערב'); await step(5); assert(await btn(p, 'שמירה ונעילה').isDisabled()); await scribble(p); await btn(p, 'לחתימה').click(); assert(await p.locator('.sig.pad').evaluate(e => e.getBoundingClientRect().top < innerHeight)); await shoot(p, '10-form-sign', ['phone', 'tablet'])
 await btn(p, 'שמירה ונעילה').click(); await p.getByText('נחתם ונעול').waitFor(); await shoot(p, '11-signed', ['phone', 'desktop'])
 const signed = await p.locator('.doc').innerText()
 const [d] = await Promise.all([p.waitForEvent('download'), btn(p, 'שמירה כ-PDF').click()]); await d.saveAs(OUT + '/assessment.pdf'); assert(statSync(OUT + '/assessment.pdf').size > 50_000)
@@ -73,7 +73,7 @@ await p.locator('.rows a').nth(1).click(); await p.getByText('נחתם ונעו�
 await btn(p, 'תיקון').click(); await step(1); await p.fill('#q_allergy_x', 'ניקל'); await step(5); await scribble(p); await btn(p, 'שמירה ונעילה').click(); await p.getByText('זו גרסה מתוקנת').waitFor()
 
 // a minor
-await p.goto(URL_ + '#/'); await p.fill('#search', 'נועם'); await p.getByRole('link', { name: /נועם/ }).click(); await btn(p, 'אבחון חדש').click(); await p.getByLabel('התקבל אישור הורה').check(); await p.goto(URL_ + '#/'); await p.fill('#search', ''); await shoot(p, '14-list')
+await p.goto(URL_ + '#/'); await p.fill('#search', 'נועם'); await p.getByRole('link', { name: /נועם/ }).click(); await btn(p, 'אבחון חדש').click(); await p.getByLabel('התקבל אישור הורה').check(); await p.goto(URL_ + '#/'); await p.fill('#search', ''); await p.getByRole('link', { name: 'המשך האבחון של נועם לדוגמה' }).waitFor(); await shoot(p, '14-list')
 
 // one window at a time
 const p2 = await A.newPage(); await p2.goto(URL_); await p2.getByText('פתוחה בחלון אחר').waitFor(); await p2.close()
@@ -88,8 +88,10 @@ await q.fill('#bcode', recovery.toLowerCase().replaceAll('-', '')); await btn(q,
 // offline
 await q.waitForFunction(async () => (await navigator.serviceWorker.getRegistration())?.active); await q.reload(); await B.setOffline(true); await q.reload(); await q.fill('#unlock', 'mobile9'); await btn(q, 'פתיחה').tap(); await q.getByRole('heading', { name: 'דנה לדוגמה' }).waitFor()
 // delete a client, then an older copy brings back the others only
-await btn(q, 'מחיקת התיק').tap(); await q.screenshot({ path: OUT + '/16-delete.png' }); await btn(q, 'מחיקה לצמיתות').tap(); await q.getByRole('heading', { name: 'לקוחות' }).waitFor(); assert.equal(await q.locator('.rows > li').count(), 2)
+await btn(q, 'מחיקת התיק').tap(); await q.screenshot({ path: OUT + '/16-delete.png' }); await btn(q, 'מחיקה לצמיתות').tap(); await q.getByRole('heading', { name: 'מי אצלך עכשיו?' }).waitFor(); assert.equal(await q.locator('.rows > li').count(), 2)
 await q.goto(URL_ + '#/settings'); await q.getByRole('button', { name: /שחזור העותק/ }).first().tap(); await q.getByRole('dialog').getByRole('button', { name: 'שחזור', exact: true }).tap(); await q.getByRole('dialog').waitFor({ state: 'detached' }); await q.goto(URL_ + '#/'); await q.locator('.rows > li').first().waitFor(); assert.equal(await q.locator('.rows > li').count(), 2)
+// text at 200% on a phone
+await p.setViewportSize({ width: 375, height: 740 }); await p.addStyleTag({ content: 'html{font-size:200%}' }); for (const r of ['', 'settings']) { await p.evaluate(r => { location.hash = '/' + r }, r); await p.waitForTimeout(150); assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.bar a, .bar button')].every(e => { const b = e.getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth }))); await p.screenshot({ path: `${OUT}/17-large-${r}.png` }) }
 // 200% zoom
 await p.setViewportSize({ width: 384, height: 512 }); for (const r of ['', 'settings']) { await p.goto(URL_ + '#/' + r); assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)) }
 

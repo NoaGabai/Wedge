@@ -4,10 +4,10 @@ import { AssessmentPage } from './Assessment'
 import { ClientForm, ClientPage, Clients } from './Clients'
 import { First, Unlock } from './Gate'
 import { Settings, saveBackup } from './Settings'
-import { Problem, useBusy, useRoute, useStore } from './bits'
+import { Logo, Problem, useBusy, useRoute, useStore } from './bits'
 
 /** The main areas. Adding or moving one happens here. */
-const AREAS = [{ href: '#/', label: 'לקוחות', on: (r: string) => r !== 'settings' }, { href: '#/settings', label: 'גיבוי והגדרות', on: (r: string) => r === 'settings' }]
+const AREAS = [{ href: '#/', label: 'לקוחות', icon: 'M12 4.2a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6M4.5 20c.5-4.2 3.5-6 7.5-6s7 1.8 7.5 6', on: (r: string) => r !== 'settings' }, { href: '#/settings', label: 'גיבוי והגדרות', icon: 'M4 7h9M17 7h3M4 17h3M11 17h9M17 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0M11 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0', on: (r: string) => r === 'settings' }]
 
 const Page = ({ route }: { route: string }) => {
   const [area, id, part] = route.split('/')
@@ -24,6 +24,7 @@ const Page = ({ route }: { route: string }) => {
 
 const Open = () => {
   const s = useStore(), route = useRoute(), { busy, error, run } = useBusy(), minutes = st.settings().lockMinutes
+  const drafting = route.startsWith('assessment/') && st.assessment(route.split('/')[1])?.status === 'draft'
   useEffect(() => {
     let last = Date.now()
     const seen = () => { if (Date.now() - last > minutes * 60_000) void st.lock(); else last = Date.now() }
@@ -36,7 +37,7 @@ const Open = () => {
     return () => { events.forEach(e => removeEventListener(e, seen, { capture: true })); clearInterval(t); clearInterval(copy); document.removeEventListener('visibilitychange', hide) }
   }, [minutes])
   return <>
-    <header className="bar"><a className="name" href="#/">וואדג׳</a><nav aria-label="ראשי">{AREAS.map(x => <a key={x.href} href={x.href} aria-current={x.on(route) ? 'page' : undefined}>{x.label}</a>)}</nav><button onClick={() => void st.lock()}>נעילה</button></header>
+    <header className={'bar' + (drafting ? ' quiet' : '')}><a className="name" href="#/"><Logo /></a><nav aria-label="ראשי">{AREAS.map(x => <a key={x.href} href={x.href} aria-current={x.on(route) ? 'page' : undefined}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true"><path d={x.icon} /></svg>{x.label}</a>)}</nav><button onClick={() => void st.lock()}>נעילה</button></header>
     {s.error && <div className="strip"><div><Problem>{s.error}</Problem><button className="link" onClick={() => void st.retry()}>ניסיון נוסף</button></div></div>}
     {!s.error && st.backupDue() && !route.startsWith('assessment') && route !== 'settings' && <div className="strip"><div><p>{error || 'עבר יותר משבוע בלי קובץ גיבוי מחוץ למכשיר.'}</p><button className="link" disabled={busy} onClick={() => run(saveBackup)}>שמירת גיבוי</button></div></div>}
     <Page route={route} />

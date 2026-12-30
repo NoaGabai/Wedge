@@ -59,6 +59,8 @@ export const assessment = (id: string) => { const r = recs.get(id); return r?.ki
 export const clients = () => [...recs.values()].filter((r): r is Client => r.kind === 'client')
 export const assessments = (clientId: string) => [...recs.values()].filter((r): r is Assessment => r.kind === 'assessment' && r.clientId === clientId)
   .sort((a, b) => (b.signedAt ?? b.created) - (a.signedAt ?? a.created))
+/** Unfinished assessments of active clients, the last one touched first. */
+export const openDrafts = () => [...recs.values()].filter((r): r is Assessment => r.kind === 'assessment' && r.status === 'draft' && !client(r.clientId)?.archived).sort((a, b) => b.updated - a.updated)
 export const logs = (clientId: string) => [...recs.values()].filter((r): r is Log => r.kind === 'log' && r.clientId === clientId).sort((a, b) => b.at - a.at)
 /** The signed correction that took the place of this assessment, if there is one. */
 export const correctedBy = (a: Assessment) => assessments(a.clientId).find(x => x.status === 'signed' && x.replaces === a.id)

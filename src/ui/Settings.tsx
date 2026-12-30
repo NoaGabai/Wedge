@@ -20,7 +20,8 @@ export const Settings = () => {
       <p>{s.lastExport ? <>הקובץ האחרון נשמר ב-<bdi>{stamp(s.lastExport)}</bdi>.</> : 'עדיין לא נשמר קובץ גיבוי.'}</p>{exp.error && <Problem>{exp.error}</Problem>}
       <button className="b main" disabled={exp.busy} onClick={() => exp.run(saveBackup)}>{exp.busy ? 'מכין…' : 'שמירת קובץ גיבוי'}</button></section>
     <section><h2>עותקים אוטומטיים במכשיר</h2><p>עותק אחד לכל יום עבודה, שבעה ימים אחורה. הם עוזרים אם משהו נמחק או השתבש, אבל לא אם המכשיר אבד.</p>
-      <ul className="rows">{copies.map(c => <li key={c.id}><div className="still"><span><bdi className="num">{stamp(c.at)}</bdi>, {files(c.clients)}{c.reason === 'before' && ', לפני שחזור'}</span><button className="link" onClick={() => setPick(c)} aria-label={'שחזור העותק מ-' + stamp(c.at)}>שחזור</button></div></li>)}</ul>
+      {!copies.length && <p>העותק הראשון יישמר בתוך כמה דקות, או בנעילה.</p>}
+      <ul className="rows" hidden={!copies.length}>{copies.map(c => <li key={c.id}><div className="still"><span><bdi className="num">{stamp(c.at)}</bdi>, {files(c.clients)}{c.reason === 'before' && ', לפני שחזור'}</span><button className="link" onClick={() => setPick(c)} aria-label={'שחזור העותק מ-' + stamp(c.at)}>שחזור</button></div></li>)}</ul>
       {safe === false && <p className="small mute" style={{ marginTop: 12 }}>הדפדפן לא התחייב לשמור את המידע כשהמקום במכשיר נגמר. הוספת וואדג׳ למסך הבית וקובץ גיבוי קבוע מקטינים את הסיכון.</p>}</section>
     <section><h2>שחזור מקובץ</h2><details><summary>בחירת קובץ גיבוי</summary><div style={{ maxWidth: 520, marginTop: 12 }}><PickBackup action="בדיקת הקובץ" onRead={async (list, created) => setFile({ list, created })} /></div></details></section>
     <section style={{ maxWidth: 520 }}><h2>כניסה ונעילה</h2>

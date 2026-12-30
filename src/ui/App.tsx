@@ -49,13 +49,15 @@ export const App = () => {
   useEffect(() => {
     let gone = () => {}
     const start = async () => { setHere(true); try { await st.boot() } catch (e) { console.error(e); setBad('הדפדפן לא מאפשר לשמור מידע במכשיר. ייתכן שזה חלון פרטי. כדאי לפתוח את וואדג׳ בחלון רגיל.') } }
+    // A file preview inside another program blocks forms and storage, so nothing entered there would be kept.
+    if (window.self !== window.top) { setBad('הקובץ נפתח בתצוגה מקדימה, ושם אי אפשר להירשם או לשמור מידע. צריך להוריד אותו למחשב ולפתוח אותו ב-Chrome.'); return }
     if (!crypto.subtle) { setBad('הדף נפתח בכתובת לא מאובטחת, ולכן אי אפשר להצפין את המידע. צריך כתובת שמתחילה ב-https.'); return }
     // One window at a time, so two windows cannot overwrite each other.
     try { void navigator.locks.request('wedge', async () => { await start(); await new Promise<void>(r => { gone = r }) }).catch(() => start()) } catch { void start() }
     return () => gone()
   }, [])
   useEffect(() => {
-    if (!('serviceWorker' in navigator) || import.meta.env.DEV || location.protocol !== 'https:' && location.hostname !== 'localhost') return
+    if (window.self !== window.top || import.meta.env.DEV || import.meta.env.MODE === 'single' || !('serviceWorker' in navigator) || location.protocol !== 'https:' && location.hostname !== 'localhost') return
     void navigator.serviceWorker.register('./sw.js').then(r => {
       const ready = () => { if (r.waiting && navigator.serviceWorker.controller) setUpdate(r.waiting) }
       ready(); r.addEventListener('updatefound', () => r.installing?.addEventListener('statechange', ready))

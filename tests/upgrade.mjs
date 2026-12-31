@@ -10,7 +10,7 @@ const server = createServer((q, r) => { const u = new URL(q.url, 'http://x').pat
 const b = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {}), c = await b.newContext(), p = await c.newPage(), btn = n => p.getByRole('button', { name: n, exact: true }), url = 'http://localhost:4199/'
 c.setDefaultTimeout(10000)
 await p.goto(url); await btn('התחלה חדשה').click(); await p.fill('#code', 'peach7'); await p.fill('#again', 'peach7'); await btn('המשך').click(); await p.getByRole('checkbox').check(); await p.getByRole('button', { name: 'פתיחת וואדג׳' }).click()
-await p.getByRole('link', { name: 'תיק חדש' }).click(); await p.fill('#name', 'דנה לדוגמה'); await p.fill('#alerts', 'אלרגיה'); await btn('פתיחת התיק').click(); await btn('אבחון חדש').click(); await p.locator('#q_allergy').getByRole('button', { name: 'כן', exact: true }).click(); await p.fill('#q_allergy_x', 'בושם'); await p.waitForTimeout(1500)
+await p.getByRole('link', { name: 'תיק חדש' }).click(); await p.fill('#name', 'דנה לדוגמה'); await p.fill('#alerts', 'אלרגיה'); await p.locator('#later').or(btn('פתיחת התיק')).click(); await btn('אבחון חדש').click(); await p.locator('#q_allergy').getByRole('button', { name: 'כן', exact: true }).click(); await p.fill('#q_allergy_x', 'בושם'); await p.waitForTimeout(1500)
 await p.waitForFunction(async () => (await navigator.serviceWorker.getRegistration())?.active)
 dir = process.argv[3]
 const unlock = async () => { await p.fill('#unlock', 'peach7'); await btn('פתיחה').click() }

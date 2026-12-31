@@ -3,6 +3,8 @@ import { useRef, useState } from 'react'
 import * as st from '../lib/store'
 import { stamp } from '../lib/dates'
 import { Field, Logo, Problem, useBusy } from './bits'
+import { DriveOpen } from './Drive'
+import { DRIVE_READY } from '../lib/config'
 
 const codeProblem = (a: string, b: string) => a.length < 6 ? 'הקוד צריך להיות באורך 6 תווים לפחות.' : /^(.)\1+$/.test(a) || '01234567890'.includes(a) || '9876543210'.includes(a) ? 'הקוד קל מדי לניחוש. כדאי לבחור קוד אחר.' : a !== b ? 'שני הקודים אינם זהים.' : ''
 const NewCode = ({ value, again, set, setAgain, error }: { value: string; again: string; set: (s: string) => void; setAgain: (s: string) => void; error: string }) => <>
@@ -19,14 +21,15 @@ export const standalone = () => matchMedia('(display-mode: standalone)').matches
 const isApple = () => /iPhone|iPad/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
 
 export const First = () => {
-  const [way, setWay] = useState<'install' | 'choose' | 'new' | 'file'>(isApple() && !standalone() ? 'install' : 'choose')
+  const [way, setWay] = useState<'install' | 'choose' | 'new' | 'file' | 'drive'>(st.driveReturned() ? 'drive' : isApple() && !standalone() ? 'install' : 'choose')
   if (way === 'install') return <main className="narrow"><h1>קודם מוסיפים למסך הבית</h1>
     <p>באייפון ובאייפד המידע נשמר בנפרד בדפדפן ובאפליקציה שבמסך הבית, והדפדפן עלול למחוק אותו אחרי שבוע ללא שימוש. לכן חשוב להתחיל מהמסך הביתי.</p>
     <ol><li>לוחצים על כפתור השיתוף של Safari.</li><li>בוחרים "הוספה למסך הבית".</li><li>פותחים את וואדג׳ מהאייקון החדש.</li></ol>
     <button className="link" onClick={() => setWay('choose')}>המשך בדפדפן, רק לניסיון</button></main>
   if (way === 'choose') return <main className="narrow"><h1 style={{ marginBottom: 24 }}><Logo /></h1>
-    <p>תיקי לקוחות ואבחוני עור, שמורים מוצפנים על המכשיר הזה. שום מידע לא נשלח החוצה.</p>
-    <div className="row"><button className="b main" onClick={() => setWay('new')}>התחלה חדשה</button><button className="b" onClick={() => setWay('file')}>שחזור מקובץ גיבוי</button></div></main>
+    <p>תיקי לקוחות ואבחוני עור, שמורים מוצפנים על המכשיר הזה. {DRIVE_READY ? 'מידע יוצא מהמכשיר רק אם מחברים את Google Drive, וגם אז הוא מוצפן.' : 'שום מידע לא נשלח החוצה.'}</p>
+    <div className="row"><button className="b main" onClick={() => setWay('new')}>התחלה חדשה</button><button className="b" onClick={() => setWay('file')}>שחזור מקובץ גיבוי</button>{DRIVE_READY && <button className="b" onClick={() => setWay('drive')}>פתיחה מ-Google Drive</button>}</div></main>
+  if (way === 'drive') return <FromDrive back={() => setWay('choose')} />
   return way === 'new' ? <Setup back={() => setWay('choose')} /> : <FromFile back={() => setWay('choose')} />
 }
 
@@ -67,6 +70,11 @@ const FromFile = ({ back }: { back: () => void }) => {
       <form onSubmit={e => { e.preventDefault(); if (nc.valid()) void run(async () => { await st.startFromFile(data, nc.code); persist() }) }}>
         <p>הקובץ נפתח: <b>{data.list.filter(r => r.kind === 'client').length} תיקים</b>, נכון ל-<bdi>{stamp(data.created)}</bdi>. נשאר לבחור קוד אישי למכשיר הזה.</p>
         {nc.field}{error && <Problem>{error}</Problem>}<button className="b main" disabled={busy}>{busy ? 'משחזר…' : 'שחזור ופתיחה'}</button></form>}</div></main>
+}
+
+const FromDrive = ({ back }: { back: () => void }) => {
+  const nc = useNewCode()
+  return <main className="narrow"><button className="link back" onClick={back}>חזרה</button><h1>פתיחה מ-Google Drive</h1><div style={{ marginTop: 20 }}><DriveOpen newCode={nc.field} valid={nc.valid} code={nc.code} onDone={persist} /></div></main>
 }
 
 export const Unlock = () => {

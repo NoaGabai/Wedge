@@ -25,19 +25,20 @@ export const Clients = ({ archived }: { archived: boolean }) => {
       return <li key={c.id}><a href={'#/client/' + c.id}><b>{c.name}</b><span className="small">{draft ? 'יש טיוטה פתוחה' : last ? <>אבחון <bdi>{day(last.signedAt!)}</bdi></> : 'אין אבחון'}</span>
         <span className="mute"><bdi dir="ltr">{c.phone}</bdi></span>{c.alerts && <span className="alert small cut">{c.alerts}</span>}</a></li>
     })}</ul> : any ? <p>לא נמצא תיק שמתאים לחיפוש "{q}".{!archived && stored > 0 && <> אפשר לחפש גם <a href="#/archive">בארכיון</a>.</>}</p>
-      : <p>{archived ? 'הארכיון ריק.' : 'עדיין אין תיקים. התיק הראשון נפתח עם שם בלבד, ואת השאר אפשר להשלים אחר כך.'}</p>}
+      : !archived && st.driveStatus().filling && st.driveStatus().phase === 'busy' ? <p role="status">התיקים מגיעים מהדרייב…</p> : <p>{archived ? 'הארכיון ריק.' : 'עדיין אין תיקים. התיק הראשון נפתח עם שם בלבד, ואת השאר אפשר להשלים אחר כך.'}</p>}
     {!archived && stored > 0 && <p style={{ marginTop: 20 }}><a className="back" href="#/archive">{count(stored, 'תיק אחד בארכיון', 'תיקים בארכיון')}</a></p>}
   </main>
 }
 
 export const ClientForm = ({ c }: { c?: Client }) => {
   const [f, setF] = useState<st.ClientFields>({ name: c?.name ?? '', phone: c?.phone ?? '', birth: c?.birth ?? '', alerts: c?.alerts ?? '', notes: c?.notes ?? '' }), [error, setError] = useState('')
+  const [from] = useState(f)
   const on = (k: keyof st.ClientFields) => ({ id: k, value: f[k], onChange: (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value }) })
   const same = st.samePhone(f.phone, c?.id), back = c ? 'client/' + c.id : ''
   return <main className="narrow"><h1 style={{ marginBottom: 20 }}>{c ? 'עריכת פרטים' : 'תיק חדש'}</h1>
     <form onSubmit={e => { e.preventDefault(); const later = (e.nativeEvent as SubmitEvent).submitter?.id === 'later', clean = { ...f, name: f.name.trim(), phone: f.phone.trim(), alerts: f.alerts.trim(), notes: f.notes.trim() }
       if (!clean.name) { setError('צריך למלא שם כדי לשמור את התיק.'); document.getElementById('name')?.focus(); return }
-      if (c) { st.editClient(c.id, clean); go(back, true) } else { const id = st.addClient(clean); go('client/' + id, true); if (!later) go('assessment/' + st.startAssessment(id)) } }}>
+      if (c) { st.editClient(c.id, clean, from); go(back, true) } else { const id = st.addClient(clean); go('client/' + id, true); if (!later) go('assessment/' + st.startAssessment(id)) } }}>
       <Field id="name" label="שם מלא" error={error}><input {...on('name')} autoComplete="off" aria-invalid={!!error} /></Field>
       <Field id="phone" label="טלפון"><input {...on('phone')} type="tel" dir="ltr" autoComplete="off" />{same && <p className="small">המספר כבר שמור בתיק של <a href={'#/client/' + same.id}>{same.name}</a>.</p>}</Field>
       <Field id="birth" label="תאריך לידה"><input {...on('birth')} type="date" max={new Date().toISOString().slice(0, 10)} /></Field>
@@ -82,6 +83,6 @@ export const ClientPage = ({ c }: { c: Client }) => {
       <details style={{ marginTop: 16 }}><summary>יומן צפיות ושינויים</summary><ul className="rows">{st.logs(c.id).slice(0, 200).map(l => <li key={l.id}><div className="still"><span>{l.act}</span><bdi className="mute num">{stamp(l.at)}</bdi></div></li>)}</ul></details>
       <p style={{ marginTop: 40 }}><button className="link alert" onClick={() => setAsk(true)}>מחיקת התיק</button></p></section>
     {ask && <Confirm title={`למחוק את התיק של ${c.name}?`} action="מחיקה לצמיתות" bad onClose={() => setAsk(false)} onYes={async () => { await st.deleteClient(c.id); go('', true) }}>
-      <p>הפרטים, האבחונים, הטיפולים, התמונות והיומן יימחקו מהמכשיר, וגם מהעותקים האוטומטיים שבו. אי אפשר לבטל את המחיקה.</p><p>קובצי גיבוי ששמרת מחוץ לאפליקציה עדיין מכילים את התיק, וצריך למחוק אותם בנפרד.</p></Confirm>}
+      <p>הפרטים, האבחונים, הטיפולים, התמונות והיומן יימחקו מהמכשיר, וגם מהעותקים האוטומטיים שבו. אי אפשר לבטל את המחיקה.</p>{st.driveStatus().phase !== 'off' && <p>התיק יימחק גם מ-Google Drive, ומכל מכשיר מחובר בפעם הבאה שהוא יסתנכרן.</p>}<p>קובצי גיבוי ששמרת מחוץ לאפליקציה עדיין מכילים את התיק, וצריך למחוק אותם בנפרד.</p></Confirm>}
   </main>
 }

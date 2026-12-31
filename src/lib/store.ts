@@ -2,6 +2,8 @@
 import * as idb from './idb'
 import { cleanRecovery, importKey, newRecovery, open, openBytes, random, seal, sealBytes, unwrap, wrap, b64, unb64, type Bytes } from './crypto'
 import type { Assessment, Client, Log, Photo, Rec, Settings, Treatment } from './types'
+import * as sync from './sync'
+import * as drive from './drive'
 import type { Shot } from './photo'
 import { SCHEMA } from './schema'
 import { buildDoc, healthOf } from './form'
@@ -19,15 +21,15 @@ export const subscribe = (f: () => void) => { subs.add(f); return () => { subs.d
 export const getState = () => state
 
 // ---- saving: the newest version of each record waits here until it is on the device
-const waiting = new Map<string, Rec>()
+const waiting = new Map<string, Rec | null>() // null: to be removed from the device
 let pumping: Promise<void> | null = null
 const pump = () => pumping ??= (async () => {
   try {
     while (waiting.size) {
-      const batch = [...waiting.values()], k = key!
-      const rows = await Promise.all(batch.map(async r => ({ id: r.id, ...(await seal(k, r, r.id)) })))
-      await idb.tx(['records'], s => rows.forEach(r => s('records').put(r)))
-      for (const r of batch) if (waiting.get(r.id) === r) waiting.delete(r.id)
+      const batch = [...waiting], k = key!
+      const rows = await Promise.all(batch.flatMap(([, r]) => r ? [r] : []).map(async r => ({ id: r.id, ...(await seal(k, r, r.id)) })))
+      await idb.tx(['records'], s => { rows.forEach(r => s('records').put(r)); batch.forEach(([id, r]) => { if (!r) s('records').delete(id) }) })
+      for (const [id, r] of batch) if (waiting.get(id) === r) waiting.delete(id)
     }
     set({ saving: false, error: '' })
   } catch (e) {
@@ -47,6 +49,15 @@ const put = (...list: Rec[]) => {
   unsnapped = true
   set({ saving: true })
   void pump()
+  sync.touched(list.flatMap(owner))
+}
+/** The client whose file this record is in. */
+const owner = (r: Rec) => r.kind === 'client' ? [r.id] : 'clientId' in r ? [r.clientId] : []
+const remove = async (ids: string[]) => {
+  const files = ids.flatMap(i => { const r = recs.get(i); return r ? owner(r) : [] })
+  ids.forEach(i => { recs.delete(i); waiting.set(i, null) })
+  unsnapped = true; set({ saving: true }); void pump(); sync.touched(files)
+  await flush()
 }
 const uid = () => crypto.randomUUID()
 const log = (clientId: string, act: string): Log => ({ id: uid(), kind: 'log', clientId, at: Date.now(), act })
@@ -100,7 +111,7 @@ const start = async (code: string, base: Rec[], s: Settings, before?: (k: Crypto
   await idb.tx(['photos'], st => { st('photos').clear() })
   await before?.(k)
   const rows = await Promise.all(list.map(async r => ({ id: r.id, ...(await seal(k, r, r.id)) })))
-  await idb.tx(['meta', 'records', 'snapshots'], st => { st('records').clear(); st('snapshots').clear(); st('meta').add(vault); rows.forEach(r => st('records').put(r)) })
+  await idb.tx(['meta', 'records', 'snapshots', 'sync'], st => { st('records').clear(); st('sync').clear(); st('snapshots').clear(); st('meta').add(vault); rows.forEach(r => st('records').put(r)) })
   key = k; recs = new Map(list.map(r => [r.id, r])); unsnapped = true
   set({ phase: 'open', error: '' })
 }
@@ -111,9 +122,12 @@ export { newRecovery }
 const load = async (raw: Bytes) => {
   const k = await importKey(raw)
   const list = await Promise.all((await idb.all<idb.Row>('records')).map(r => open<Rec>(k, r, r.id)))
+  await endClosing()
   key = k; recs = new Map(list.map(r => [r.id, r]))
+  await sync.load(k)
   set({ phase: 'open', error: '' })
   await autoSnapshot(true)
+  if (sync.connected() && drive.takeFresh()) void sync.connect().catch(console.error); else void sync.run()
 }
 /** False when the code is wrong. Any other problem throws. */
 const tryOpen = async (which: 'code' | 'recovery', secret: string) => {
@@ -136,8 +150,19 @@ export const lock = async (): Promise<void> => {
   try { await flush() } catch { return } // stay open: locking now would lose the last changes
   try { await autoSnapshot() } catch (e) { console.error(e) }
   if (waiting.size) return lock()
-  key = null; recs = new Map(); set({ phase: 'locked' })
+  // The screen locks now. The last changes get a short while to reach Drive before the data leaves the memory.
+  set({ phase: 'locked' })
+  if (sync.waiting() && drive.getToken() && navigator.onLine !== false) {
+    let stop = () => {}
+    const time = new Promise<void>(r => { stop = r; setTimeout(r, 20_000) })
+    cutShort = stop
+    closing = Promise.race([sync.run(), time]).then(forgetAll)
+    await closing
+  } else forgetAll()
 }
+let closing: Promise<void> | undefined, cutShort = () => {}
+const forgetAll = () => { sync.forget(); key = null; recs = new Map(); waiting.clear(); closing = undefined }
+const endClosing = async () => { cutShort(); await closing }
 
 // ---- client files
 export type ClientFields = Pick<Client, 'name' | 'phone' | 'birth' | 'notes' | 'alerts'>
@@ -146,9 +171,10 @@ export const addClient = (f: ClientFields) => {
   put(c, log(c.id, 'התיק נפתח'), touch()); return c.id
 }
 const FIELD_NAMES: Record<keyof ClientFields, string> = { name: 'שם', phone: 'טלפון', birth: 'תאריך לידה', notes: 'הערות כלליות', alerts: 'אזהרות ורגישויות' }
-export const editClient = (id: string, f: ClientFields) => {
-  const c = client(id)!, changed = (Object.keys(FIELD_NAMES) as (keyof ClientFields)[]).filter(k => c[k] !== f[k])
-  if (changed.length) put({ ...c, ...f, updated: Date.now() }, log(id, 'עודכנו פרטים: ' + changed.map(k => FIELD_NAMES[k]).join(', ')), touch())
+/** `from` is what the form showed when it opened, so a field that was not touched does not undo a change from another device. */
+export const editClient = (id: string, f: ClientFields, from: ClientFields = client(id)!) => {
+  const c = client(id)!, changed = (Object.keys(FIELD_NAMES) as (keyof ClientFields)[]).filter(k => f[k] !== from[k] && f[k] !== c[k])
+  if (changed.length) put({ ...c, ...Object.fromEntries(changed.map(k => [k, f[k]])), updated: Date.now() }, log(id, 'עודכנו פרטים: ' + changed.map(k => FIELD_NAMES[k]).join(', ')), touch())
 }
 export const archive = (id: string, archived: boolean) => put({ ...client(id)!, archived, updated: Date.now() }, log(id, archived ? 'הועבר לארכיון' : 'הוחזר מהארכיון'), touch())
 export const viewed = (id: string) => {
@@ -157,7 +183,8 @@ export const viewed = (id: string) => {
 }
 export const exported = (id: string, what: string) => put(log(id, what))
 /** Removes the file from the live data and from every copy kept on this device. */
-export const deleteClient = async (id: string) => {
+export const deleteClient = (id: string) => sync.exclusive(async () => { await purge(id, await sync.deleting(id)); put(touch()) })
+const purge = async (id: string, also: (s: (n: 'sync') => IDBObjectStore) => void = () => {}) => {
   await flush()
   const pics = new Set(photos().filter(p => p.clientId === id).map(p => p.id))
   const ids = new Set([...recs.values()].filter(r => r.id === id || ('clientId' in r && r.clientId === id)).map(r => r.id))
@@ -168,9 +195,9 @@ export const deleteClient = async (id: string) => {
     s.rows = s.rows.filter((_, i) => keep[i])
   }
   snaps.forEach(s => { s.photos = s.photos?.filter(p => !pics.has(p)) })
-  await idb.tx(['records', 'snapshots', 'photos'], s => { ids.forEach(i => s('records').delete(i)); snaps.forEach(x => s('snapshots').put(x)); pics.forEach(i => s('photos').delete(i)) })
+  await idb.tx(['records', 'snapshots', 'photos', 'sync'], s => { also(s); ids.forEach(i => s('records').delete(i)); snaps.forEach(x => s('snapshots').put(x)); pics.forEach(i => s('photos').delete(i)) })
   ids.forEach(i => { recs.delete(i); waiting.delete(i) })
-  put(touch())
+  set({})
 }
 
 // ---- assessments
@@ -215,9 +242,7 @@ export const sign = async (id: string) => {
 export const deleteDraft = async (id: string) => {
   const a = assessment(id)!
   if (a.status !== 'draft') throw new Error('signed assessments are locked')
-  await flush()
-  await idb.tx(['records'], s => { s('records').delete(id) })
-  recs.delete(id); put(log(a.clientId, 'טיוטת אבחון נמחקה'), touch())
+  await remove([id]); put(log(a.clientId, 'טיוטת אבחון נמחקה'), touch())
 }
 
 // ---- treatments and pictures
@@ -226,11 +251,6 @@ export const addTreatment = (clientId: string) => {
   put(t, { ...client(clientId)!, updated: now }, log(clientId, 'נוסף טיפול'), touch()); return t.id
 }
 export const editTreatment = (id: string, p: Partial<Pick<Treatment, 'date' | 'text'>>) => put({ ...treatment(id)!, ...p, updated: Date.now() }, touch())
-const remove = async (ids: string[]) => {
-  await flush()
-  await idb.tx(['records'], s => ids.forEach(i => s('records').delete(i)))
-  ids.forEach(i => recs.delete(i))
-}
 /** The pictures stay encrypted on the device until the last automatic copy that shows them is gone. */
 export const deleteTreatment = async (id: string) => {
   const t = treatment(id)!
@@ -289,14 +309,15 @@ export const autoSnapshot = async (opening = false) => {
   unsnapped = false
   try { await snapshot('daily') } catch (e) { unsnapped = true; throw e }
 }
-const replaceAll = async (list: Rec[], bring?: (k: CryptoKey) => Promise<void>) => {
+const replaceAll = (list: Rec[], bring?: (k: CryptoKey) => Promise<void>) => sync.exclusive(async () => {
   await snapshot('before')
   await bring?.(key!)
   const k = key!, s: Settings = { ...settings(), lastChange: Date.now() }, all: Rec[] = [...list.filter(r => r.kind !== 'settings'), s]
   const rows = await Promise.all(all.map(async r => ({ id: r.id, ...(await seal(k, r, r.id)) })))
-  await idb.tx(['records'], st => { st('records').clear(); rows.forEach(r => st('records').put(r)) })
-  recs = new Map(all.map(r => [r.id, r])); unsnapped = true; set({})
-}
+  const known = await sync.restoring(all, !!bring)
+  await idb.tx(['records', 'sync'], st => { st('records').clear(); rows.forEach(r => st('records').put(r)); known.save(st) })
+  recs = new Map(all.map(r => [r.id, r])); known.done(); unsnapped = true; set({})
+})
 export const restoreCopy = async (id: string) => {
   const s = await idb.get<idb.Snapshot>('snapshots', id)
   if (!s) throw new Error('missing copy')
@@ -334,8 +355,8 @@ async function* lines(file: Blob) {
 }
 export const backupSaved = () => put({ ...settings(), lastExport: Date.now() })
 export const backupDue = () => {
-  const s = settings()
-  return clients().length > 0 && (s.lastChange ?? 0) > (s.lastExport ?? 0) && Date.now() - (s.lastExport ?? s.created) > 7 * DAY
+  const s = settings(), out = Math.max(s.lastExport ?? 0, sync.status().last ?? 0)
+  return clients().length > 0 && (s.lastChange ?? 0) > out && Date.now() - (out || s.created) > 7 * DAY
 }
 export interface Backup { created: number; list: Rec[]; bring: (k: CryptoKey) => Promise<void> }
 export type ReadBackup = { ok: true; backup: Backup } | { ok: false; why: 'file' | 'newer' | 'code' }
@@ -373,5 +394,42 @@ export const readBackup = async (file: Blob, recovery: string): Promise<ReadBack
 export const restoreFile = (b: Backup) => replaceAll(b.list, b.bring)
 /** A new device: the file's data and recovery code, with a personal code chosen here. */
 export const startFromFile = (b: Backup, code: string) => start(code, b.list, { ...(b.list.find(r => r.kind === 'settings') as Settings) }, b.bring)
+
+// ---- Google Drive
+/** Every record of one client. */
+const fileOf = (id: string) => recs.has(id) ? [...recs.values()].filter(r => owner(r)[0] === id) : undefined
+sync.attach({
+  key: () => key, file: fileOf, clientIds: () => clients().map(c => c.id), pictures: photos, purge,
+  settled: async () => { do await flush(); while (waiting.size) },
+  replaceFile: (id, list, joined) => {
+    const keep = new Set(list.map(r => r.id)), now = joined ? [...list, log(id, 'אוחדו שינויים שנעשו בשני מכשירים')] : list
+    for (const r of fileOf(id) ?? []) if (!keep.has(r.id)) { recs.delete(r.id); waiting.set(r.id, null) }
+    for (const r of now) if (recs.get(r.id) !== r) { recs.set(r.id, r); waiting.set(r.id, r) }
+    unsnapped = true; set({ saving: true }); void pump()
+  },
+  picture: id => readPhoto(id),
+  keepPicture: async (id, bytes) => { const row = { id, ...(await sealBytes(key!, bytes, aadOf(id))) }; await idb.tx(['photos'], s => { s('photos').put(row) }); set({}) },
+  recovery: () => settings().recovery, therapist: () => settings().therapist,
+  adoptRecovery: async code => {
+    const v = (await idb.get<idb.Vault>('meta', 'vault'))!, w = await wrap(await unwrap(v.recovery, settings().recovery), code), row = { id: 'settings', ...(await seal(key!, { ...settings(), recovery: code }, 'settings')) }
+    await idb.tx(['meta', 'records'], s => { s('meta').put({ ...v, recovery: w }); s('records').put(row) })
+    recs.set('settings', { ...settings(), recovery: code }); set({})
+  },
+  changed: () => set({}),
+})
+export const driveStatus = sync.status
+export const driveSync = sync.run
+export const driveConnect = sync.connect
+export const driveOff = sync.disconnect
+export const driveSignIn = drive.signIn
+export const driveToken = drive.setToken
+/** Google came back in this same window. `take` marks it as handled. */
+export const driveReturned = (take = false) => take ? drive.takeFresh() : drive.isFresh()
+/** A new device: everything comes from Drive, with a personal code chosen here. */
+export const startFromDrive = (recovery: string, code: string) =>
+  sync.join(recovery, (therapist, rec) => start(code, [], { id: 'settings', kind: 'settings', therapist, recovery: rec, lockMinutes: 15, created: Date.now() }))
+/** Pictures that are known here but have not arrived from Drive yet. */
+export const missingPictures = async () => { const have = new Set(await idb.keys('photos')); return photos().filter(p => !have.has(p.id)).length }
+
 /** Only for tests: forget everything in memory, as closing the app does. */
-export const simulateClose = async () => { while (pumping) await pumping; key = null; recs = new Map(); waiting.clear(); idb.forgetConnection(); set({ phase: 'loading' }) }
+export const simulateClose = async () => { while (pumping) await pumping; sync.forget(); key = null; recs = new Map(); waiting.clear(); idb.forgetConnection(); set({ phase: 'loading' }) }

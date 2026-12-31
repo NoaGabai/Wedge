@@ -5,7 +5,9 @@ import { ClientForm, ClientPage, Clients } from './Clients'
 import { First, Unlock } from './Gate'
 import { TreatmentPage } from './Photos'
 import { Settings, saveBackup } from './Settings'
-import { Logo, Problem, useBusy, useRoute, useStore } from './bits'
+import { DriveStrip } from './Drive'
+import { DRIVE_READY } from '../lib/config'
+import { Logo, Problem, go, useBusy, useRoute, useStore } from './bits'
 
 /** The main areas. Adding or moving one happens here. */
 const AREAS = [{ href: '#/', label: 'לקוחות', icon: 'M12 4.2a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6M4.5 20c.5-4.2 3.5-6 7.5-6s7 1.8 7.5 6', on: (r: string) => r !== 'settings' }, { href: '#/settings', label: 'גיבוי והגדרות', icon: 'M4 7h9M17 7h3M4 17h3M11 17h9M17 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0M11 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0', on: (r: string) => r === 'settings' }]
@@ -38,10 +40,19 @@ const Open = () => {
     document.addEventListener('visibilitychange', hide)
     return () => { events.forEach(e => removeEventListener(e, seen, { capture: true })); clearInterval(t); clearInterval(copy); document.removeEventListener('visibilitychange', hide) }
   }, [minutes])
+  useEffect(() => {
+    if (!DRIVE_READY) return
+    if (st.driveReturned()) go('settings')
+    const sync = () => { if (st.driveStatus().phase !== 'off' && st.driveStatus().phase !== 'reconnect') void st.driveSync() }
+    const t = setInterval(() => { if (!document.hidden) sync() }, 60_000)
+    document.addEventListener('visibilitychange', sync); addEventListener('online', sync)
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', sync); removeEventListener('online', sync) }
+  }, [])
   return <>
     <header className={'bar' + (drafting ? ' quiet' : '')}><a className="name" href="#/"><Logo /></a><nav aria-label="ראשי">{AREAS.map(x => <a key={x.href} href={x.href} aria-current={x.on(route) ? 'page' : undefined}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true"><path d={x.icon} /></svg>{x.label}</a>)}</nav><button onClick={() => void st.lock()}>נעילה</button></header>
     {s.error && <div className="strip"><div><Problem>{s.error}</Problem><button className="link" onClick={() => void st.retry()}>ניסיון נוסף</button></div></div>}
     {!s.error && st.backupDue() && !route.startsWith('assessment') && route !== 'settings' && <div className="strip"><div><p>{error || 'עבר יותר משבוע בלי קובץ גיבוי מחוץ למכשיר.'}</p><button className="link" disabled={busy} onClick={() => run(saveBackup)}>שמירת גיבוי</button></div></div>}
+    {DRIVE_READY && !s.error && !route.startsWith('assessment') && route !== 'settings' && <DriveStrip />}
     <Page route={route} />
   </>
 }

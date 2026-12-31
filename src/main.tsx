@@ -8,4 +8,12 @@ import '@fontsource/rubik/latin-600.css'
 import './tokens.css'
 import './styles.css'
 import { App } from './ui/App'
-createRoot(document.getElementById('root')!).render(<App />)
+import { comeBack } from './lib/drive'
+
+const root = createRoot(document.getElementById('root')!)
+// This same page is also where Google returns after signing in.
+void comeBack().then(r => {
+  if (r === 'app') return root.render(<App />)
+  if (r === 'done') window.close()
+  root.render(<main className="narrow"><h1>{r === 'done' ? 'החיבור הושלם' : 'החיבור לא הושלם'}</h1><p style={{ marginTop: 12 }}>{r === 'done' ? 'אפשר לסגור את החלון הזה ולחזור לוואדג׳.' : 'צריך לסגור את החלון הזה, לחזור לוואדג׳ ולנסות שוב.'}</p>{r === 'failed' && <p><a href="./">פתיחת וואדג׳ כאן</a></p>}</main>)
+})

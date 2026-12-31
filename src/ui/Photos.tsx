@@ -3,15 +3,16 @@ import * as st from '../lib/store'
 import { shrink } from '../lib/photo'
 import { nice, since, span } from '../lib/dates'
 import type { Photo, Treatment, Unit } from '../lib/types'
-import { Confirm, Field, Problem, go, useBusy } from './bits'
+import { Confirm, Field, Problem, go, useBusy, useStore } from './bits'
 
 export const Picture = ({ p, alt }: { p: Photo; alt: string }) => {
-  const [url, setUrl] = useState(''), [bad, setBad] = useState(false)
+  const [url, setUrl] = useState(''), [bad, setBad] = useState<'' | 'missing' | 'broken'>(''), { version } = useStore()
   useEffect(() => {
     let made = '', on = true
-    st.readPhoto(p.id).then(b => { if (!on) return; if (!b) return setBad(true); made = URL.createObjectURL(new Blob([b], { type: 'image/jpeg' })); setUrl(made) }, e => { console.error(e); if (on) setBad(true) })
+    st.readPhoto(p.id).then(b => { if (!on) return; if (!b) return setBad('missing'); setBad(''); made = URL.createObjectURL(new Blob([b], { type: 'image/jpeg' })); setUrl(made) }, e => { console.error(e); if (on) setBad('broken') })
     return () => { on = false; if (made) URL.revokeObjectURL(made) }
-  }, [p.id])
+  }, [p.id, bad === 'missing' ? version : 0]) // a picture may still be on its way from Drive
+  if (bad === 'missing' && st.driveStatus().phase !== 'off') return <span className="small mute">התמונה בדרך מהדרייב</span>
   return bad ? <span className="small alert">התמונה לא נפתחה</span> : <img src={url || undefined} alt={alt} width={p.w} height={p.h} style={{ aspectRatio: `${p.w} / ${p.h}` }} />
 }
 

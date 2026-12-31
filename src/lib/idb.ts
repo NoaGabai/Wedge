@@ -1,4 +1,4 @@
-// Four stores: the wrapped keys, the encrypted records, the encrypted copies, and the encrypted pictures.
+// Five stores: the wrapped keys, the encrypted records, the encrypted copies, the encrypted pictures, and what Google Drive last held (encrypted too).
 import type { Sealed, Wrapped } from './crypto'
 export interface Vault { id: 'vault'; code: Wrapped; recovery: Wrapped }
 export interface Row extends Sealed { id: string }
@@ -6,12 +6,12 @@ export interface Snapshot { id: string; at: number; reason: 'daily' | 'before'; 
 
 let conn: Promise<IDBDatabase> | undefined
 const db = () => conn ??= new Promise((ok, no) => {
-  const r = indexedDB.open('wedge', 2)
-  r.onupgradeneeded = () => { for (const s of ['meta', 'records', 'snapshots', 'photos']) if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s, { keyPath: 'id' }) }
+  const r = indexedDB.open('wedge', 3)
+  r.onupgradeneeded = () => { for (const s of ['meta', 'records', 'snapshots', 'photos', 'sync']) if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s, { keyPath: 'id' }) }
   r.onsuccess = () => { r.result.onclose = () => { conn = undefined }; ok(r.result) }
   r.onerror = () => { conn = undefined; no(r.error) }
 })
-type Store = 'meta' | 'records' | 'snapshots' | 'photos'
+type Store = 'meta' | 'records' | 'snapshots' | 'photos' | 'sync'
 export const all = async <T>(store: Store): Promise<T[]> => {
   const d = await db()
   return new Promise((ok, no) => { const r = d.transaction(store).objectStore(store).getAll(); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error) })

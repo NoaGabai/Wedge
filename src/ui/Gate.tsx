@@ -1,7 +1,6 @@
 // Before the data is open: first setup, moving in from a backup file, and unlocking.
 import { useRef, useState } from 'react'
 import * as st from '../lib/store'
-import type { Rec } from '../lib/types'
 import { stamp } from '../lib/dates'
 import { Field, Logo, Problem, useBusy } from './bits'
 
@@ -48,24 +47,24 @@ const Setup = ({ back }: { back: () => void }) => {
     <button className="b main" disabled={!kept || busy} onClick={() => run(async () => { await st.setup(nc.code, name.trim(), recovery); persist() })}>{busy ? 'מכין…' : 'פתיחת וואדג׳'}</button></main>
 }
 
-export const PickBackup = ({ onRead, children, action }: { onRead: (list: Rec[], created: number) => Promise<string | void>; children?: React.ReactNode; action: string }) => {
+export const PickBackup = ({ onRead, children, action }: { onRead: (b: st.Backup) => Promise<string | void>; children?: React.ReactNode; action: string }) => {
   const [code, setCode] = useState(''), file = useRef<HTMLInputElement>(null), { busy, error, run } = useBusy()
   return <form onSubmit={e => { e.preventDefault(); void run(async () => {
     const f = file.current?.files?.[0]
     if (!f) return 'צריך לבחור קובץ גיבוי.'
-    const r = await st.readBackup(await f.text(), code)
+    const r = await st.readBackup(f, code)
     if (!r.ok) return { file: 'הקובץ אינו גיבוי תקין של וואדג׳, או שנפגם.', newer: 'הקובץ נוצר בגרסה חדשה יותר. צריך לעדכן את האפליקציה.', code: 'קוד השחזור אינו מתאים לקובץ הזה.' }[r.why]
-    return onRead(r.list, r.created)
+    return onRead(r.backup)
   }) }}>
     <Field id="bfile" label="קובץ גיבוי" hint="שם הקובץ מתחיל ב-wedge-backup."><input id="bfile" type="file" ref={file} aria-describedby="bfile-hint" /></Field>
     <Field id="bcode" label="קוד השחזור" hint="הקוד בן 16 התווים שהוצג בהגדרה הראשונה, במכשיר שממנו נשמר הקובץ."><input id="bcode" dir="ltr" autoCapitalize="characters" autoComplete="off" spellCheck={false} value={code} onChange={e => setCode(e.target.value)} aria-describedby="bcode-hint" /></Field>
     {children}{error && <Problem>{error}</Problem>}<button className="b main" disabled={busy}>{busy ? 'קורא את הקובץ…' : action}</button></form>
 }
 const FromFile = ({ back }: { back: () => void }) => {
-  const [data, setData] = useState<{ list: Rec[]; created: number }>(), nc = useNewCode(), { busy, error, run } = useBusy()
+  const [data, setData] = useState<st.Backup>(), nc = useNewCode(), { busy, error, run } = useBusy()
   return <main className="narrow"><button className="link back" onClick={back}>חזרה</button><h1>שחזור מקובץ גיבוי</h1><div style={{ marginTop: 20 }}>
-    {!data ? <PickBackup action="המשך" onRead={async (list, created) => setData({ list, created })} /> :
-      <form onSubmit={e => { e.preventDefault(); if (nc.valid()) void run(async () => { await st.startFromFile(data.list, nc.code); persist() }) }}>
+    {!data ? <PickBackup action="המשך" onRead={async b => setData(b)} /> :
+      <form onSubmit={e => { e.preventDefault(); if (nc.valid()) void run(async () => { await st.startFromFile(data, nc.code); persist() }) }}>
         <p>הקובץ נפתח: <b>{data.list.filter(r => r.kind === 'client').length} תיקים</b>, נכון ל-<bdi>{stamp(data.created)}</bdi>. נשאר לבחור קוד אישי למכשיר הזה.</p>
         {nc.field}{error && <Problem>{error}</Problem>}<button className="b main" disabled={busy}>{busy ? 'משחזר…' : 'שחזור ופתיחה'}</button></form>}</div></main>
 }

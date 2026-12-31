@@ -1,6 +1,6 @@
 // Draws the document on A4 pages and packs them into a PDF. Drawn as pictures, so Hebrew looks the same everywhere.
 import type { Line, Point } from './types'
-export interface Sheet { title: string; lines: Line[]; sig?: Point[][]; signedOn?: string }
+export interface Sheet { title: string; lines: Line[]; sig?: Point[][]; signedOn?: string; pictures?: { label: string; bytes: Uint8Array<ArrayBuffer> }[] }
 const W = 1240, H = 1754, M = 90, INK = '#1d2a22'
 const fonts = () => Promise.all(['400 20px Rubik', '600 20px Rubik'].map(f => document.fonts.load(f, 'אבגabc123'))).catch(() => {})
 
@@ -59,9 +59,20 @@ export const paint = async (sheets: Sheet[]) => {
     for (const s of sig) { x.beginPath(); s.forEach(([a, b], i) => i ? x.lineTo(ox + a * w, oy + b * w) : x.moveTo(ox + a * w, oy + b * w)); if (s.length < 2) x.lineTo(ox + s[0][0] * w + .1, oy + s[0][1] * w); x.stroke() }
     x.strokeStyle = INK; x.lineWidth = 2; x.beginPath(); x.moveTo(ox, y + 176); x.lineTo(ox + w, y + 176); x.stroke(); y += 230
   }
+  const pictures = async (list: NonNullable<Sheet['pictures']>) => {
+    const w = (W - 2 * M - 40) / 2
+    for (let i = 0; i < list.length; i += 2) {
+      const row = await Promise.all(list.slice(i, i + 2).map(async p => ({ label: p.label, img: await createImageBitmap(new Blob([p.bytes], { type: 'image/jpeg' })) })))
+      const size = row.map(({ img }) => { const k = Math.min(w / img.width, 640 / img.height); return [img.width * k, img.height * k] }), h = Math.max(...size.map(s => s[1]))
+      room(h + 70)
+      row.forEach(({ label, img }, j) => { const right = W - M - j * (w + 40); x.font = F(true, 23); x.fillStyle = INK; x.fillText(label, right, y); x.drawImage(img, right - size[j][0], y + 16, ...(size[j] as [number, number])); img.close() })
+      y += h + 70
+    }
+  }
   for (const s of sheets) {
     page(); x.fillStyle = INK; x.font = '600 46px Rubik,Arial,sans-serif'; x.fillText(s.title, W - M, y + 16); y += 56
     for (const l of s.lines) 'h' in l ? head(l.h) : 'table' in l ? table(l.table) : line(l.t, l.v)
+    if (s.pictures?.length) { y += 20; await pictures(s.pictures) }
     if (s.sig) signature(s.sig, s.signedOn)
   }
   out.forEach((c, i) => { const z = c.getContext('2d')!; z.font = F(false, 20); z.fillStyle = '#4b564f'; z.textAlign = 'center'; z.fillText(`עמוד ${i + 1} מתוך ${out.length}`, W / 2, H - 38) })

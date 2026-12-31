@@ -71,7 +71,7 @@ const Draft = ({ a, step }: { a: Assessment; step: number }) => {
   const jump = (i: number, id: string) => { setTarget(id); go(url(i)) }
   const items = (q: Q, i: number) => {
     if (q.h) return <h2 key={i}>{q.h}</h2>
-    if (q.flags) { const f = flags(a); return (f.length > 0 || c.alerts) && <div className="note warn" key={i}>{c.alerts && <><h3>חשוב לדעת</h3><p className="pre">{c.alerts}</p></>}{f.length > 0 && <><h3>סומן "כן" בשאלון הבריאות</h3><ul>{f.map(x => <li key={x}>{x}</li>)}</ul></>}</div> }
+    if (q.flags) { const f = flags(a); return (f.length > 0 || c.alerts) && <div className="note warn" key={i}>{c.alerts && <><h3>אזהרות ורגישויות</h3><p className="pre">{c.alerts}</p></>}{f.length > 0 && <><h3>סומן "כן" בשאלון הבריאות</h3><ul>{f.map(x => <li key={x}>{x}</li>)}</ul></>}</div> }
     if (q.plan) return <Plan key={i} a={a} />
     if (q.end) return <Finish key={i} a={a} jump={jump} />
     return visible(a, q as F) && <Question key={q.k} a={a} f={q as F} prev={prev} set={set} />
@@ -80,7 +80,7 @@ const Draft = ({ a, step }: { a: Assessment; step: number }) => {
     <h1 style={{ fontSize: '1.625rem' }}>{a.replaces ? 'תיקון אבחון' : 'גיליון אבחון עור'}</h1><p className="where">{STEPS[step][0]}, שלב {step + 1} מתוך 5</p>
     <nav className="steps" aria-label="שלבי האבחון">{STEPS.map(([t], i) => { const done = i !== step && stepDone(a, i)
       return <a key={t} href={'#/' + url(i)} className={done ? 'done' : undefined} aria-current={i === step ? 'step' : undefined}><Slice state={i === step ? 'now' : done ? 'done' : 'next'} /><span className="t">{t}</span>{done && <small className="t">הושלם</small>}</a> })}</nav></aside><div>
-    {!step && c.alerts && <div className="note warn"><h3>חשוב לדעת</h3><p className="pre">{c.alerts}</p></div>}
+    {!step && c.alerts && <div className="note warn"><h3>אזהרות ורגישויות</h3><p className="pre">{c.alerts}</p></div>}
     {step < 2 && FIELDS.some(f => isHealth(f)) && <Reapprove a={a} />}
     <div className="form">{STEPS[step][1].map(items)}</div>
     {step % 4 === 0 && <p style={{ marginTop: 40 }}><button className="link alert" onClick={() => setAsk(true)}>מחיקת הטיוטה</button></p>}

@@ -13,11 +13,11 @@ const derive = async (secret: string, salt: Bytes, iter: number) => {
 }
 export const importKey = (raw: Bytes) => crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt'])
 
-const sealBytes = async (key: CryptoKey, data: Bytes, aad: string): Promise<Sealed> => {
+export const sealBytes = async (key: CryptoKey, data: Bytes, aad: string): Promise<Sealed> => {
   const iv = random(12)
   return { iv, ct: new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: enc.encode(aad) }, key, data)) }
 }
-const openBytes = async (key: CryptoKey, s: Sealed, aad: string): Promise<Bytes> =>
+export const openBytes = async (key: CryptoKey, s: Sealed, aad: string): Promise<Bytes> =>
   new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: s.iv, additionalData: enc.encode(aad) }, key, s.ct))
 
 /** `aad` ties the ciphertext to its place, so a record cannot be swapped for another. */
@@ -40,4 +40,4 @@ export const newRecovery = () => {
 export const cleanRecovery = (s: string) => (s.toUpperCase().replace(/[^A-Z0-9]/g, '').match(/.{1,4}/g) ?? []).join('-')
 
 export const b64 = (b: Bytes) => { let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(s) }
-export const unb64 = (s: string): Bytes => Uint8Array.from(atob(s), c => c.charCodeAt(0))
+export const unb64 = (s: string): Bytes => { const t = atob(s), out = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) out[i] = t.charCodeAt(i); return out }

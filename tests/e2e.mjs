@@ -38,8 +38,8 @@ await p.getByRole('checkbox').check(); await p.getByRole('button', { name: 'פת
 await p.getByText('עדיין אין תיקים').waitFor(); await shoot(p, '04-empty', ['phone', 'desktop'])
 
 const people = [['נועם לדוגמה', '052-000-0003', '2011-03-02', ''], ['רון בדיקה', '052-000-0002', '', ''], ['דנה לדוגמה', '050-000-0001', '1990-05-01', 'אלרגיה לאספירין']]
-for (const [n, t, b, al] of people) { await p.getByRole('link', { name: 'תיק חדש' }).click(); if (n === 'רון בדיקה') { await btn(p, 'פתיחת התיק').click(); await p.getByText('צריך למלא שם').waitFor() }
-  await p.fill('#name', n); await p.fill('#phone', t); if (b) await p.fill('#birth', b); await p.fill('#alerts', al); if (al) await shoot(p, '05-client-form', ['phone']); await btn(p, 'פתיחת התיק').click(); await p.getByRole('heading', { name: n }).waitFor(); await p.getByRole('link', { name: 'חזרה ללקוחות' }).click() }
+for (const [n, t, b, al] of people) { await p.getByRole('link', { name: 'תיק חדש' }).click(); if (n === 'רון בדיקה') { await btn(p, 'שמירה ומעבר לאבחון עור').click(); await p.getByText('צריך למלא שם').waitFor() }
+  await p.fill('#name', n); await p.fill('#phone', t); if (b) await p.fill('#birth', b); await p.fill('#alerts', al); if (al) await shoot(p, '05-client-form', ['phone']); await btn(p, 'שמירה, האבחון אחר כך').click(); await p.getByRole('heading', { name: n }).waitFor(); await p.getByText('עדיין אין אבחונים בתיק').waitFor(); await p.getByRole('link', { name: 'חזרה ללקוחות' }).click() }
 await p.fill('#search', '0500000001'); assert.equal(await p.locator('.rows > li').count(), 1)
 await p.getByRole('link', { name: /דנה/ }).click(); await btn(p, 'אבחון חדש').click()
 
@@ -74,6 +74,33 @@ await btn(p, 'תיקון').click(); await step(1); await p.fill('#q_allergy_x', 
 
 // a minor
 await p.goto(URL_ + '#/'); await p.fill('#search', 'נועם'); await p.getByRole('link', { name: /נועם/ }).click(); await btn(p, 'אבחון חדש').click(); await p.getByLabel('התקבל אישור הורה').check(); await p.goto(URL_ + '#/'); await p.fill('#search', ''); await p.getByRole('link', { name: 'המשך האבחון של נועם לדוגמה' }).waitFor(); await shoot(p, '14-list')
+
+// a new client straight into an assessment, which can be left and continued later
+await p.goto(URL_ + '#/new'); await p.fill('#name', 'גל המשך'); await btn(p, 'שמירה ומעבר לאבחון עור').click(); assert.equal(await p.inputValue('#q_client'), 'גל המשך')
+await p.goto(URL_ + '#/'); await p.getByRole('link', { name: 'המשך האבחון של גל המשך' }).waitFor(); await p.fill('#search', 'גל'); await p.locator('.rows a').first().click(); await btn(p, 'המשך האבחון הפתוח').waitFor()
+await btn(p, 'מחיקת התיק').click(); await btn(p, 'מחיקה לצמיתות').click(); await p.getByRole('heading', { name: 'מי אצלך עכשיו?' }).waitFor()
+
+// treatment pictures, drawn here: no real person
+const drawn = (w, h, color) => p.evaluate(async ([w, h, color]) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.fillStyle = color; x.fillRect(0, 0, w, h); x.fillStyle = '#5b3a2e'; x.beginPath(); x.ellipse(w / 2, h / 2, w / 4, h / 3, 0, 0, 7); x.fill(); return c.toDataURL('image/png').split(',')[1] }, [w, h, color]).then(b => ({ name: 'p.png', mimeType: 'image/png', buffer: Buffer.from(b, 'base64') }))
+const pick = async (label, ...files) => { const [ch] = await Promise.all([p.waitForEvent('filechooser'), btn(p, label).click()]); await ch.setFiles(files) }
+const loaded = n => p.waitForFunction(n => { const i = [...document.querySelectorAll('main img[alt]')]; return i.length === n && i.every(x => x.complete && x.naturalWidth) }, n)
+await p.goto(URL_ + '#/'); await p.fill('#search', 'דנה'); await p.locator('.rows a').first().click(); const home = p.url()
+await pick('הוספת תמונת פרופיל', await drawn(900, 1200, '#d9a58f')); await btn(p, 'החלפת התמונה').waitFor(); await loaded(1)
+await btn(p, 'טיפול חדש').click(); await shoot(p, '18-treatment-empty', ['phone', 'desktop'])
+await p.fill('#tdate', new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10)); await p.fill('#ttext', 'ניקוי עמוק ומסכה מרגיעה')
+await pick('הוספת תמונה מתחילת הטיפול', await drawn(3000, 4000, '#d98f8f'), await drawn(4000, 3000, '#d9998f')); await loaded(2)
+await pick('הוספת תמונה מסוף הטיפול', await drawn(3000, 4000, '#e0b7a0')); await loaded(3)
+assert.equal(await p.locator('.after select').inputValue(), 'week'); assert.equal(await p.locator('.after input').inputValue(), '2')
+await pick('הוספת תמונת מעקב', await drawn(3000, 4000, '#e8c9b5')); await loaded(4); await p.getByText('אחרי שבועיים').waitFor()
+await p.locator('.after input').fill('1'); await p.locator('.after select').selectOption('month'); await pick('הוספת תמונת מעקב', await drawn(3000, 4000, '#efd6c5')); await loaded(5); await p.getByText('אחרי חודש').waitFor()
+assert.equal(Math.max(...await p.locator('main img').evaluateAll(l => l.flatMap(i => [i.naturalWidth, i.naturalHeight]))), 1600)
+await shoot(p, '19-treatment')
+await p.locator('.shots button').nth(4).click(); await p.locator('dialog .after input').fill('6'); await p.locator('dialog .after select').selectOption('week'); await p.screenshot({ path: OUT + '/20-large.png' }); await btn(p, 'סגירה').click(); await p.locator('dialog').waitFor({ state: 'detached' }); await p.getByText('אחרי 6 שבועות').waitFor()
+await p.locator('.shots button').nth(1).click(); await btn(p, 'מחיקת התמונה').click(); await btn(p, 'מחיקה').click(); await loaded(4)
+await pick('הוספת תמונה מסוף הטיפול', { name: 'x.heic', mimeType: 'image/heic', buffer: Buffer.from('not a picture') }); await p.getByText('לא הצליח לקרוא').waitFor()
+await p.setViewportSize({ width: 375, height: 740 }); const big = await p.addStyleTag({ content: 'html{font-size:200%}' }); assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await p.screenshot({ path: OUT + '/21-treatment-large.png', fullPage: true }); await big.evaluate(e => e.remove()); await p.setViewportSize({ width: 768, height: 1024 })
+await p.goto(home); await loaded(1); await p.getByText('4 תמונות').waitFor(); await shoot(p, '22-client-photos')
+const [pd] = await Promise.all([p.waitForEvent('download'), btn(p, 'שמירת התיק כ-PDF').click()]); await pd.saveAs(OUT + '/client.pdf')
 
 // one window at a time
 const p2 = await A.newPage(); await p2.goto(URL_); await p2.getByText('פתוחה בחלון אחר').waitFor(); await p2.close()

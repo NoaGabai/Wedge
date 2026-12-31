@@ -6,6 +6,7 @@ import { pdf, deliver, type Sheet } from '../lib/pdf'
 import { STEPS } from '../lib/schema'
 import { stepDone } from '../lib/form'
 import { Confirm, Field, Problem, go, useBusy } from './bits'
+import { Profile, photoLabel } from './Photos'
 
 const count = (n: number, one: string, many: string) => n === 1 ? one : `${n} ${many}`
 let lastSearch = '' // kept when coming back from a file
@@ -34,44 +35,53 @@ export const ClientForm = ({ c }: { c?: Client }) => {
   const on = (k: keyof st.ClientFields) => ({ id: k, value: f[k], onChange: (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value }) })
   const same = st.samePhone(f.phone, c?.id), back = c ? 'client/' + c.id : ''
   return <main className="narrow"><h1 style={{ marginBottom: 20 }}>{c ? 'עריכת פרטים' : 'תיק חדש'}</h1>
-    <form onSubmit={e => { e.preventDefault(); const clean = { ...f, name: f.name.trim(), phone: f.phone.trim(), alerts: f.alerts.trim(), notes: f.notes.trim() }
+    <form onSubmit={e => { e.preventDefault(); const later = (e.nativeEvent as SubmitEvent).submitter?.id === 'later', clean = { ...f, name: f.name.trim(), phone: f.phone.trim(), alerts: f.alerts.trim(), notes: f.notes.trim() }
       if (!clean.name) { setError('צריך למלא שם כדי לשמור את התיק.'); document.getElementById('name')?.focus(); return }
-      if (c) { st.editClient(c.id, clean); go(back, true) } else go('client/' + st.addClient(clean), true) }}>
+      if (c) { st.editClient(c.id, clean); go(back, true) } else { const id = st.addClient(clean); go('client/' + id, true); if (!later) go('assessment/' + st.startAssessment(id)) } }}>
       <Field id="name" label="שם מלא" error={error}><input {...on('name')} autoComplete="off" aria-invalid={!!error} /></Field>
       <Field id="phone" label="טלפון"><input {...on('phone')} type="tel" dir="ltr" autoComplete="off" />{same && <p className="small">המספר כבר שמור בתיק של <a href={'#/client/' + same.id}>{same.name}</a>.</p>}</Field>
       <Field id="birth" label="תאריך לידה"><input {...on('birth')} type="date" max={new Date().toISOString().slice(0, 10)} /></Field>
-      <Field id="alerts" label="חשוב לדעת" hint="למשל אלרגיה או רגישות. מופיע בראש התיק ובתחילת כל אבחון."><textarea {...on('alerts')} aria-describedby="alerts-hint" /></Field>
-      <Field id="notes" label="הערות קבועות"><textarea {...on('notes')} /></Field>
-      <div className="row"><button className="b main">{c ? 'שמירת השינויים' : 'פתיחת התיק'}</button><a className="b" href={'#/' + back}>ביטול</a></div></form></main>
+      <Field id="alerts" label="אזהרות ורגישויות" hint="מה שחייבים לראות לפני טיפול, למשל אלרגיה. מופיע מודגש ברשימת הלקוחות, בראש התיק ובתוך כל אבחון."><textarea {...on('alerts')} aria-describedby="alerts-hint" /></Field>
+      <Field id="notes" label="הערות כלליות" hint="מידע שטוב לזכור, למשל העדפה לשעות הבוקר. מופיע רק בפרטי התיק, בלי הדגשה."><textarea {...on('notes')} aria-describedby="notes-hint" /></Field>
+      <div className="row"><button className="b main">{c ? 'שמירת השינויים' : 'שמירה ומעבר לאבחון עור'}</button>{!c && <button className="b" id="later">שמירה, האבחון אחר כך</button>}<a className={c ? 'b' : 'link'} href={'#/' + back}>ביטול</a></div></form></main>
 }
 
 export const ClientPage = ({ c }: { c: Client }) => {
   const [ask, setAsk] = useState(false), { busy, error, run } = useBusy()
-  const list = st.assessments(c.id), n = age(c.birth), drafts = list.filter(a => a.status === 'draft'), signed = list.filter(a => a.status === 'signed'), open = drafts.find(a => !a.replaces)
+  const visits = st.treatments(c.id), list = st.assessments(c.id), n = age(c.birth), drafts = list.filter(a => a.status === 'draft'), signed = list.filter(a => a.status === 'signed'), open = drafts.find(a => !a.replaces)
   const save = () => run(async () => {
-    const sheets: Sheet[] = [{ title: 'תיק: ' + c.name, lines: [{ t: 'טלפון', v: c.phone }, { t: 'תאריך לידה', v: c.birth && nice(c.birth) }, { t: 'חשוב לדעת', v: c.alerts }, { t: 'הערות', v: c.notes }, { t: 'התיק נפתח', v: day(c.created) }, { t: 'אבחונים חתומים', v: String(signed.length) }] },
+    const sheets: Sheet[] = [{ title: 'תיק: ' + c.name, lines: [{ t: 'טלפון', v: c.phone }, { t: 'תאריך לידה', v: c.birth && nice(c.birth) }, { t: 'אזהרות ורגישויות', v: c.alerts }, { t: 'הערות כלליות', v: c.notes }, { t: 'התיק נפתח', v: day(c.created) }, { t: 'אבחונים חתומים', v: String(signed.length) }] },
       ...signed.map(a => ({ title: 'גיליון אבחון עור', lines: a.doc!, sig: a.sig, signedOn: 'נחתם ' + stamp(a.signedAt!) }))]
+    for (const t of visits) {
+      const pictures = []
+      for (const p of st.treatmentPhotos(t.id)) { const bytes = await st.readPhoto(p.id); if (bytes) pictures.push({ label: photoLabel(p), bytes }) }
+      sheets.push({ title: 'טיפול מ-' + nice(t.date), lines: [{ t: 'מה נעשה', v: t.text }], pictures })
+    }
     if (await deliver(await pdf(sheets), 'wedge-client-file.pdf')) st.exported(c.id, 'התיק נשמר כקובץ PDF')
   })
   return <main>
     <a className="back" href={c.archived ? '#/archive' : '#/'}>{c.archived ? 'חזרה לארכיון' : 'חזרה ללקוחות'}</a>
     <div className="top"><h1>{c.name}</h1><button className="b main" onClick={() => go('assessment/' + st.startAssessment(c.id))}>{open ? 'המשך האבחון הפתוח' : 'אבחון חדש'}</button></div>
+    <Profile clientId={c.id} name={c.name} />
     {c.archived && <p className="note">התיק בארכיון ולא מופיע ברשימת הלקוחות.</p>}
-    {c.alerts && <div className="note warn"><h3>חשוב לדעת</h3><p className="pre">{c.alerts}</p></div>}
+    {c.alerts && <div className="note warn"><h3>אזהרות ורגישויות</h3><p className="pre">{c.alerts}</p></div>}
     <dl className="facts"><div><dt>טלפון</dt><dd>{c.phone ? <a className="back" style={{ whiteSpace: 'nowrap' }} href={'tel:' + c.phone.replace(/[^\d+]/g, '')}><bdi dir="ltr">{c.phone}</bdi></a> : 'לא מולא'}</dd></div>
       <div><dt>תאריך לידה</dt><dd>{c.birth ? <><bdi>{nice(c.birth)}</bdi>{n !== null && ` (גיל ${n})`}</> : 'לא מולא'}</dd></div>
-      {c.notes && <div><dt>הערות</dt><dd className="pre">{c.notes}</dd></div>}</dl>
+      {c.notes && <div><dt>הערות כלליות</dt><dd className="pre">{c.notes}</dd></div>}</dl>
     <p style={{ marginTop: 8 }}><a className="back" href={`#/client/${c.id}/edit`}>עריכת פרטים</a></p>
     <section><h2>אבחונים</h2>{list.length ? <ul className="rows">{[...drafts, ...signed].map(a => {
       const by = st.correctedBy(a)
       return <li key={a.id}><a href={'#/assessment/' + a.id}><b>{a.status === 'draft' ? (a.replaces ? 'תיקון, טיוטה' : 'טיוטה') : <bdi>{day(a.signedAt!)}</bdi>}</b>
         <span>{a.status === 'draft' ? <>עודכנה <bdi>{stamp(a.updated)}</bdi></> : by ? 'הוחלף בתיקון' : a.replaces ? 'חתום, גרסה מתוקנת' : 'חתום'}</span><span className="mute">{[a.v.type].flat().filter(Boolean).join(', ')}</span></a></li>
     })}</ul> : <p>עדיין אין אבחונים בתיק.</p>}</section>
+    <section><div className="top" style={{ marginBottom: 12 }}><h2>טיפולים ותמונות</h2><button className="b" onClick={() => go('treatment/' + st.addTreatment(c.id))}>טיפול חדש</button></div>
+      {visits.length ? <ul className="rows">{visits.map(t => { const k = st.treatmentPhotos(t.id).length
+        return <li key={t.id}><a href={'#/treatment/' + t.id}><b><bdi>{nice(t.date)}</bdi></b><span>{k ? count(k, 'תמונה אחת', 'תמונות') : 'בלי תמונות'}</span>{t.text && <span className="mute cut">{t.text}</span>}</a></li> })}</ul> : <p>עדיין אין טיפולים בתיק.</p>}</section>
     <section><h2>ניהול התיק</h2>{error && <Problem>{error}</Problem>}<div className="row"><button className="b" disabled={busy} onClick={save}>{busy ? 'מכין את הקובץ…' : 'שמירת התיק כ-PDF'}</button>
       <button className="b" onClick={() => st.archive(c.id, !c.archived)}>{c.archived ? 'החזרה מהארכיון' : 'העברה לארכיון'}</button></div>
       <details style={{ marginTop: 16 }}><summary>יומן צפיות ושינויים</summary><ul className="rows">{st.logs(c.id).slice(0, 200).map(l => <li key={l.id}><div className="still"><span>{l.act}</span><bdi className="mute num">{stamp(l.at)}</bdi></div></li>)}</ul></details>
       <p style={{ marginTop: 40 }}><button className="link alert" onClick={() => setAsk(true)}>מחיקת התיק</button></p></section>
     {ask && <Confirm title={`למחוק את התיק של ${c.name}?`} action="מחיקה לצמיתות" bad onClose={() => setAsk(false)} onYes={async () => { await st.deleteClient(c.id); go('', true) }}>
-      <p>הפרטים, האבחונים והיומן יימחקו מהמכשיר, וגם מהעותקים האוטומטיים שבו. אי אפשר לבטל את המחיקה.</p><p>קובצי גיבוי ששמרת מחוץ לאפליקציה עדיין מכילים את התיק, וצריך למחוק אותם בנפרד.</p></Confirm>}
+      <p>הפרטים, האבחונים, הטיפולים, התמונות והיומן יימחקו מהמכשיר, וגם מהעותקים האוטומטיים שבו. אי אפשר לבטל את המחיקה.</p><p>קובצי גיבוי ששמרת מחוץ לאפליקציה עדיין מכילים את התיק, וצריך למחוק אותם בנפרד.</p></Confirm>}
   </main>
 }

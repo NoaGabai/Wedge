@@ -3,6 +3,7 @@ import * as st from '../lib/store'
 import { AssessmentPage } from './Assessment'
 import { ClientForm, ClientPage, Clients } from './Clients'
 import { First, Unlock } from './Gate'
+import { TreatmentPage } from './Photos'
 import { Settings, saveBackup } from './Settings'
 import { Logo, Problem, useBusy, useRoute, useStore } from './bits'
 
@@ -11,7 +12,7 @@ const AREAS = [{ href: '#/', label: 'לקוחות', icon: 'M12 4.2a3.8 3.8 0 1 0
 
 const Page = ({ route }: { route: string }) => {
   const [area, id, part] = route.split('/')
-  const c = area === 'client' ? st.client(id) : undefined, a = area === 'assessment' ? st.assessment(id) : undefined, owner = c?.id ?? a?.clientId
+  const c = area === 'client' ? st.client(id) : undefined, a = area === 'assessment' ? st.assessment(id) : undefined, t = area === 'treatment' ? st.treatment(id) : undefined, owner = c?.id ?? a?.clientId ?? t?.clientId
   useEffect(() => { if (owner) st.viewed(owner) }, [owner])
   useEffect(() => { if (area !== 'assessment') scrollTo(0, 0); document.title = area === 'settings' ? 'גיבוי והגדרות, וואדג׳' : 'וואדג׳' }, [route])
   if (!area || area === 'archive') return <Clients key={area} archived={area === 'archive'} />
@@ -19,6 +20,7 @@ const Page = ({ route }: { route: string }) => {
   if (area === 'settings') return <Settings />
   if (c) return part === 'edit' ? <ClientForm key={c.id} c={c} /> : <ClientPage key={c.id} c={c} />
   if (a) return <AssessmentPage a={a} part={part} />
+  if (t) return <TreatmentPage key={t.id} t={t} />
   return <main><h1>הדף לא נמצא</h1><p>ייתכן שהתיק נמחק. <a href="#/">לרשימת הלקוחות</a></p></main>
 }
 

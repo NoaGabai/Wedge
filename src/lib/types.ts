@@ -24,4 +24,11 @@ export interface Settings {
   id: 'settings'; kind: 'settings'; therapist: string; recovery: string
   lockMinutes: number; created: number; lastExport?: number; lastChange?: number
 }
-export type Rec = Client | Assessment | Log | Settings
+export interface Treatment { id: string; kind: 'treatment'; clientId: string; date: string; text: string; created: number; updated: number }
+export type Unit = 'day' | 'week' | 'month'
+/** What is known about a picture. The picture itself is encrypted in its own store, under the same id, and never changes. */
+export interface Photo {
+  id: string; kind: 'photo'; clientId: string; role: 'profile' | 'start' | 'end' | 'follow'
+  treatmentId?: string; after?: { n: number; unit: Unit }; w: number; h: number; at: number
+}
+export type Rec = Client | Assessment | Log | Settings | Treatment | Photo
